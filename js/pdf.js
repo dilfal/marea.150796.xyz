@@ -42,6 +42,26 @@ Marea.Pdf = (function () {
     return [a, b];
   }
 
+  /* testi del foglio: virgolette, campi uniti con punteggiatura, scadenze */
+  function virg(t) { t = T(t); return /^[“«"‘]/.test(t) ? t : '“' + t + '”'; }
+  function unisci(parti, sep) {
+    sep = sep || '. ';
+    var out = [];
+    parti.forEach(function (x) {
+      x = T(x).replace(/[.;,\s]+$/, ''); if (!x) return;
+      var minus = x.toLowerCase();
+      if (out.some(function (y) { return y.toLowerCase().indexOf(minus) >= 0; })) return;   /* uguale o contenuto in uno già scritto */
+      out.push(x);
+    });
+    return out.length ? out.join(sep) + (sep === '. ' ? '.' : '') : '';
+  }
+  function entro(sc) {
+    sc = T(sc);
+    if (!sc) return 'Entro il ___: ';
+    return (/^entro\b/i.test(sc) ? sc.charAt(0).toUpperCase() + sc.slice(1) : 'Entro ' + sc) + ': ';
+  }
+  function etichCons(f, id) { var d = f.conseguenze.dettagli && T(f.conseguenze.dettagli[id]); return B.etichetta(B.CONSEGUENZE, id) + (d ? ' (' + d + ')' : ''); }
+
   /* ---------- piccoli mattoni ---------- */
   function r(t) { return h('span', { class: 'r' }, t); }          /* emozione: rosso */
   function g(t) { return h('span', { class: 'g' }, t); }          /* azione: verde */
@@ -90,6 +110,7 @@ Marea.Pdf = (function () {
       corpo.push(tr(rg.celle || rg, rg.cls));
       var el = t(h('tbody', null, corpo));
       if (i > 0 || !intest) el.className += ' cont';
+      if (intest && i > 0) el._th = function () { return t(h('tbody', null, h('tr', { class: 'th' }, intest.map(function (x) { return h('th', null, x); })))); };
       out.push(el);
     });
     return out;
@@ -107,9 +128,9 @@ Marea.Pdf = (function () {
   }
   function paginaScheda(f) {
     var a = f.attivita, em = titoliEmozioni(f);
-    var cons = f.conseguenze.scelte.map(function (id) { return B.etichetta(B.CONSEGUENZE, id); });
+    var cons = f.conseguenze.scelte.map(function (id) { return etichCons(f, id); });
     if (T(f.conseguenze.altre)) cons.push(T(f.conseguenze.altre));
-    var att = [T(a.cosa), [T(a.con) && 'con ' + T(a.con), T(a.quando), T(a.luogo)].filter(Boolean).join(' · ')].filter(Boolean);
+    var att = unisci([a.cosa, T(a.con) && 'con ' + T(a.con), a.quando, a.luogo]);
     var obiett = f.obiettivi.principali.filter(function (x) { return T(x.testo); }).map(function (x) { return x.testo; });
     var strat = f.strategie.map(function (s) { return s.nome; });
     function cella(figli) { return h('td', null, figli); }
@@ -119,7 +140,7 @@ Marea.Pdf = (function () {
       h('thead', null, h('tr', null, ['Nome', 'Attività', 'Situazione problematica', 'Emozioni', 'Conseguenze', 'Obiettivi (BT)', 'Strategie'].map(function (x) { return h('th', null, x); }))),
       h('tbody', null, h('tr', null,
         cella(b(T(f.nome))),
-        cella(att.map(function (x) { return h('div', null, x); })),
+        cella(att),
         cella(T(f.situazione) ? 'Temo di ' + T(f.situazione) : ''),
         cella(righes(em)),
         cella(righes(cons)),
@@ -130,7 +151,7 @@ Marea.Pdf = (function () {
       h('td', { style: 'width:48%' }, h('div', null, b('Legenda')), h('div', null, r('→ rosso'), ' = emozioni'), h('div', null, g('verde'), ' = azioni da fare'),
         h('div', null, h('span', { class: 'y' }, 'giallo'), ' = PRO/CONTRO'), h('div', null, b('BT'), ' = breve termine')),
       h('td', null, h('div', null, b('Il mio termometro di adesso')), h('div', null, '0-10:  ', f.emozioni.adesso !== null ? h('b', null, String(f.emozioni.adesso)) : '______'),
-        h('div', { class: 'ob-cella' }, 'Come mi sento in una parola: ____________________'))));
+        h('div', { class: 'ob-cella' }, 'Come mi sento in una parola: ____________________'), h('div', null, h('i', null, '(se non lo so, scrivo solo il numero)')))));
     var pg = h('div', { class: 'pg pg-L' }, h('div', { class: 'pg-in' },
       h('div', { class: 'titolo-c' }, b('Scheda di pianificazione')), tb, h('div', { class: 'sp' }), leg));
     return pg;
@@ -163,12 +184,12 @@ Marea.Pdf = (function () {
   /* ---------- il foglio di lavoro: elenco di gruppi di blocchi ---------- */
   function gruppiLavoro(f) {
     var G = [], n = 0;
-    function gruppo() { G.push([].slice.call(arguments).reduce(function (a, x) { return a.concat(x); }, [])); }
+    function gruppo() { G.push([].slice.call(arguments).reduce(function (a, x) { return a.concat(x); }, []).filter(function (x) { return x; })); }
     function sez(titolo, img) { n++; return titoloBlocco(n + '. ' + titolo, img); }
     var em = titoliEmozioni(f), a = f.attivita;
 
     /* intestazione */
-    var sint = [T(a.cosa), Marea.dataIt(f.data)].filter(Boolean).join(', ');
+    var sint = unisci([a.cosa, (f.data && T(a.cosa).toLowerCase().indexOf(Marea.dataIt(f.data).replace(/ \d{4}$/, '')) >= 0) ? '' : Marea.dataIt(f.data)], ', ');
     gruppo(
       h('div', { class: 'titolo-c grande' }, b('FOGLIO DI LAVORO')),
       p('c piccolo', h('i', null, 'Posso compilare anche solo una parte. Se una regola salta, non è un fallimento: il giorno dopo guardo cosa è successo e riparto.')),
@@ -178,17 +199,17 @@ Marea.Pdf = (function () {
         h('i', null, ' sono le cose concrete che faccio. Dove ci sono le righe tratteggiate scrivo io, con parole mie e senza fretta.')));
 
     /* 1 */
-    var cons = f.conseguenze.scelte.map(function (id) { return B.etichetta(B.CONSEGUENZE, id); });
+    var cons = f.conseguenze.scelte.map(function (id) { return etichCons(f, id); });
     if (T(f.conseguenze.altre)) cons.push(T(f.conseguenze.altre));
     gruppo(sez('Cosa so della situazione', 'p-attivita'),
-      p('', b('Cosa farò. '), T(a.cosa) || '………………', T(a.con) ? ' Con ' + T(a.con) + '.' : '', T(a.quando) ? ' Quando: ' + T(a.quando) + '.' : '', T(a.luogo) ? ' Dove: ' + T(a.luogo) + '.' : ''),
+      p('', b('Cosa farò. '), unisci([a.cosa, T(a.con) && 'con ' + T(a.con), T(a.quando) && 'quando: ' + T(a.quando), T(a.luogo) && 'dove: ' + T(a.luogo)]) || '………………'),
       p('', b('Cosa sento mentre ci penso '), em.length ? r('→ ' + em.join(', ')) : '………………',
         f.emozioni.adesso !== null || f.emozioni.temo !== null ? ' (adesso ' + (testoPeso(f.emozioni.adesso) || '–') + ', temo di arrivare a ' + (testoPeso(f.emozioni.temo) || '–') + ').' : ''),
       p('', b('Cosa temo che succeda: '), cons.length ? cons.join(', ') + '.' : '………………'));
 
     /* 2 rimuginio */
     var rig = f.pensieri.length ? f.pensieri.map(function (x) {
-      return [x.testo ? '“' + x.testo + '”' : '', T(x.emozioni) ? r('→ ' + x.emozioni) : '',
+      return [x.testo ? virg(x.testo) : '', T(x.emozioni) ? r('→ ' + x.emozioni) : '',
         x.trappole.map(function (id) { return B.etichetta(B.TRAPPOLE, id); }).join(', ')];
     }) : [['', '', ''], ['', '', ''], ['', '', '']];
     var tr2 = tabella([36, 30, 34], ['Il pensiero', 'L’emozione che accende', 'Tipo di pensiero'], rig, 'azzurro');
@@ -208,11 +229,11 @@ Marea.Pdf = (function () {
     var tc = tabella([28, 72], ['Segnale', 'Come lo sento nel corpo'], righeCorpo, 'azzurro');
     gruppo(h('div', { class: 'sub' }, 'Come mi accorgo che sta salendo'), tc[0]);
     tc.slice(1).forEach(function (el) { gruppo(el); });
-    gruppo(p('', b('I miei segnali: '), T(f.corpo.libero) || '', T(f.corpo.libero) ? '' : punti(1)),
+    gruppo(p('', b('I miei segnali: '), T(f.corpo.libero) || '', T(f.corpo.libero) ? '' : punti(2)),
       p('piccolo', h('i', null, 'Se non so dare un nome a quello che provo, va bene: parto dal corpo e dal numero del termometro.')));
 
     /* 3 dati di realtà */
-    var rf = f.pensieri.length ? f.pensieri.map(function (x) { return [x.testo ? '“' + x.testo + '”' : '', T(x.fatti)]; }) : [['', ''], ['', '']];
+    var rf = f.pensieri.length ? f.pensieri.map(function (x) { return [x.testo ? virg(x.testo) : '', T(x.fatti)]; }) : [['', ''], ['', '']];
     rf.push([h('i', null, 'I fatti che trovo io'), T(f.fattiTrovati)]);
     var t3 = tabella([38, 62], ['Il pensiero dice…', 'I fatti dicono…'], rf, 'azzurro');
     gruppo(sez('Fare i dati di realtà', 'p-fatti'), p('piccolo', 'Controllo i fatti: separo ciò che è successo davvero da ciò che penso sia successo.'), t3[0]);
@@ -277,8 +298,7 @@ Marea.Pdf = (function () {
       var tt = tabella([36, 14, 36, 14], intest, righePC, 'azzurro');
       gruppo(sez('PRO/CONTRO: ' + (T(pc.titolo) || '…') + (quad ? ' o ' + (T(pc.titoloB) || '…') : ''), 'p-procontro'),
         p('', h('span', { class: 'y' }, 'PRO/CONTRO '), h('span', { class: 'y yb' }, titA)),
-        quad ? p('', h('span', { class: 'y' }, 'PRO/CONTRO '), h('span', { class: 'y yb' }, titB)) : '', tt[0]);
-      tt.slice(1).forEach(function (el) { gruppo(el); });
+        quad ? p('', h('span', { class: 'y' }, 'PRO/CONTRO '), h('span', { class: 'y yb' }, titB)) : '', tt);
       gruppo(p('', b('Cosa vedo: '), T(pc.vedo) || '______________________________', ' ', b('Scelgo di → '), g(T(pc.scelgo) || '______________________________')));
     });
 
@@ -291,10 +311,10 @@ Marea.Pdf = (function () {
       var lista = f.strategie.filter(function (s) { return s.fase === fase[0]; });
       if (!lista.length) return;
       var col = { d04: 'verde', d57: 'ocra', d810: 'rosso' }[fase[0]] || '';
-      gruppo(h('div', { class: 'fase-t ' + col }, fase[1].toUpperCase()));
-      lista.forEach(function (s) {
+      var titoloFase = h('div', { class: 'fase-t ' + col }, fase[1].toUpperCase());
+      lista.forEach(function (s, si) {
         var l = String.fromCharCode(97 + (lettera++ % 26));
-        gruppo(h('div', { class: 'strat-pdf' },
+        gruppo(si === 0 ? titoloFase : null, h('div', { class: 'strat-pdf' },
           h('div', { class: 'strat-h' }, b(l + ') ' + s.nome), T(s.rif) ? h('i', null, '  (' + s.rif + ')') : ''),
           T(s.quando) ? p('tight', b('Quando: '), s.quando) : '',
           s.passi.length ? p('tight', b('Come fare:')) : '',
@@ -307,23 +327,27 @@ Marea.Pdf = (function () {
     var ob = f.obiettivi, pr = ob.principali.filter(function (x) { return T(x.testo) || x.passi.some(T); });
     var boxOb = h('div', { class: 'box giallo' }, b('I MIEI 3 OBIETTIVI PRINCIPALI'),
       (pr.length ? pr : [{ testo: '', scadenza: '', passi: [] }, { testo: '', scadenza: '', passi: [] }, { testo: '', scadenza: '', passi: [] }]).map(function (x, i) {
-        return h('div', { class: 'ob' }, h('div', null, b((i + 1) + ') ' + (T(x.scadenza) ? 'Entro ' + T(x.scadenza) + ': ' : '') + (T(x.testo) || '______________________________'))),
+        return h('div', { class: 'ob' }, h('div', null, b((i + 1) + ') ' + entro(x.scadenza) + (T(x.testo) || '______________________________'))),
           x.passi.filter(T).map(function (s) { return h('div', { class: 'passo-ob' }, '☐ ' + s); }));
       }));
     gruppo(sez('Obiettivi', 'p-obiettivi'), p('piccolo', 'Specifici, realistici, con una scadenza e un modo per controllare.'), boxOb);
+    var ctr = { Breve: '', Medio: '', Lungo: '' }, ctrTesto = T(ob.controllo), trovato = false;
+    ctrTesto.split(/(?=(?:Breve|Medio|Lungo):)/).forEach(function (pz) { var m = /^(Breve|Medio|Lungo):\s*([\s\S]*)$/.exec(pz.trim()); if (m) { ctr[m[1]] = m[2].trim(); trovato = true; } });
+    if (!trovato) ctr.Breve = ctrTesto;
+    function righeCtr(t) { return t.split(/\s+(?=☐)/).map(function (x) { return h('div', null, x); }); }
     var to = tabella([18, 50, 32], ['Quando', 'Cosa faccio', 'Come controllo se ci sono riuscita o riuscito'],
-      [[b('Breve termine'), T(ob.breve), T(ob.controllo)], [b('Medio termine'), T(ob.medio), ''], [b('Lungo termine'), T(ob.lungo), '']], 'azzurro riga-alta');
-    gruppo(to[0]); to.slice(1).forEach(function (el) { gruppo(el); });
+      [[b('Breve termine'), T(ob.breve), righeCtr(ctr.Breve)], [b('Medio termine'), T(ob.medio), ctr.Medio], [b('Lungo termine'), T(ob.lungo), ctr.Lungo]], 'azzurro riga-alta');
+    gruppo(h('div', { class: 'sub' }, 'Obiettivi in più, se ce la faccio'), to);
 
     /* revisione del giorno dopo */
     var rv = f.revisione;
     gruppo(sez('Revisione del giorno dopo', 'p-revisione'),
       p('piccolo', h('i', null, 'Se una regola è saltata, non è un fallimento: è un’informazione.')),
-      p('', b('Cosa è successo')), T(rv.successo) ? p('ris', rv.successo) : punti(2));
-    gruppo(p('', b('Cosa ha funzionato')), T(rv.funzionato) ? p('ris', rv.funzionato) : punti(2));
-    gruppo(p('', b('Cosa non ha funzionato')), T(rv.nonFunzionato) ? p('ris', rv.nonFunzionato) : punti(2));
-    gruppo(p('', b('Cosa cambio la prossima volta')), T(rv.cambio) ? p('ris', rv.cambio) : punti(2));
-    gruppo(p('fonti', h('i', null, B.FONTI)));
+      p('', b('Cosa è successo')), T(rv.successo) ? p('ris', rv.successo) : punti(2),
+      p('', b('Cosa ha funzionato')), T(rv.funzionato) ? p('ris', rv.funzionato) : punti(2),
+      p('', b('Cosa non ha funzionato')), T(rv.nonFunzionato) ? p('ris', rv.nonFunzionato) : punti(2),
+      p('', b('Cosa cambio la prossima volta')), T(rv.cambio) ? p('ris', rv.cambio) : punti(2),
+      p('fonti', h('i', null, B.FONTI)));
     return G;
   }
 
@@ -349,6 +373,12 @@ Marea.Pdf = (function () {
       var Hmax = (297 - 2 * 14 - 8) * PX, pagine = [], cur = nuovaPagina(3);
       function metti(w, alt) {
         if (cur.usato + alt > Hmax && cur.usato > 0) { pagine.push(cur); cur = nuovaPagina(3 + pagine.length); }
+        var el = w.firstChild;
+        if (cur.usato === 0 && el && el._th) {     /* riga di tabella in cima a una pagina nuova: si ripete l'intestazione */
+          var th = h('div', { class: 'blk blk-t' }, el._th());
+          dentro.appendChild(th); var ah = th.getBoundingClientRect().height; dentro.removeChild(th);
+          cur.inn.appendChild(th); cur.usato += ah;
+        }
         cur.inn.appendChild(w); cur.usato += alt;
       }
       /* blocchi più alti di una pagina: si dividono (solo testo semplice) prima di impaginare */
@@ -446,10 +476,10 @@ Marea.Pdf = (function () {
         if (i >= pagine.length) return Promise.resolve();
         var el = pagine[i], land = el.classList.contains('pg-L'), fmt = land ? 'landscape' : 'portrait';
         if (avanza) avanza(i + 1, pagine.length);
-        return window.html2canvas(el, { scale: 1.75, backgroundColor: '#ffffff', logging: false }).then(function (cv) {
+        return window.html2canvas(el, { scale: 1.55, backgroundColor: '#ffffff', logging: false }).then(function (cv) {
           var w = land ? 297 : 210, hh = land ? 210 : 297;
           if (!doc) doc = new window.jspdf.jsPDF({ orientation: fmt, unit: 'mm', format: 'a4', compress: true }); else doc.addPage('a4', fmt);
-          doc.addImage(cv.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, w, hh);
+          doc.addImage(cv.toDataURL('image/jpeg', 0.74), 'JPEG', 0, 0, w, hh);
           testoInvisibile(doc, el);
           cv.width = cv.height = 0; i++;
           return new Promise(function (ok) { setTimeout(ok, 30); }).then(prossima);

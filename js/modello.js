@@ -11,7 +11,7 @@ Marea.Modello = (function () {
       situazione: '',
       emozioni: { scelte: [], altre: '', adesso: null, temo: null },
       corpo: { scelti: [], libero: '' },
-      conseguenze: { scelte: [], altre: '' },
+      conseguenze: { scelte: [], altre: '', dettagli: {} },
       pensieri: [],
       fraseFatti: '', fattiTrovati: '', cosaDicono: '',
       giustificate: {},

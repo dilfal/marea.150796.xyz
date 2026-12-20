@@ -88,8 +88,16 @@ Marea.Wizard = (function () {
   };
 
   R.conseguenze = function (f, ctx) {
-    var c = f.conseguenze;
-    return h('div', null, h('p', { class: 'et' }, 'Cosa temo che succeda?'), UI.chips(B.CONSEGUENZE, c.scelte, ctx.cambia),
+    var c = f.conseguenze, dett = h('div');
+    if (!c.dettagli || typeof c.dettagli !== 'object') c.dettagli = {};
+    function disegnaDettagli() {
+      Marea.vuota(dett);
+      c.scelte.forEach(function (id) {
+        dett.appendChild(UI.campo('Dettaglio su «' + B.etichetta(B.CONSEGUENZE, id) + '» (facoltativo)', null, c.dettagli[id] || '', function (v) { c.dettagli[id] = v; ctx.cambia(); }, { breve: true }));
+      });
+    }
+    disegnaDettagli();
+    return h('div', null, h('p', { class: 'et' }, 'Cosa temo che succeda?'), UI.chips(B.CONSEGUENZE, c.scelte, function () { ctx.cambia(); disegnaDettagli(); }), dett,
       UI.campo('Altro', null, c.altre, function (v) { c.altre = v; ctx.cambia(); }, { breve: true }),
       UI.nota('Scegliere una voce non vuol dire che succederà: serve a prepararmi.', 'dolce'));
   };

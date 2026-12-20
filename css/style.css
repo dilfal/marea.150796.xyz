@@ -163,7 +163,7 @@ body.bloccato .top { background: rgba(14,13,22,.55); box-shadow: none; }
 .pg .pdf-fascia { width: 14mm; height: auto; display: block; margin: 0 0 1mm; border-radius: 1mm; max-width: none; }
 .pg .sub { font-weight: 700; margin: 2mm 0 1mm; }
 .pg .sp { height: 3mm; }
-.pg .dots { border-bottom: 1px dotted #555; height: 6.5mm; }
+.pg .dots { border-bottom: 1px dotted #555; height: 6mm; }
 .pg .box { border: 1.2pt solid #B5522B; padding: 2.5mm 3.5mm; margin: 1mm 0; } .pg .box.azz { background: #EAF2FA; } .pg .box.giallo { background: #FFF2CC; }
 .pg .box .ob { margin-top: 2mm; } .pg .passo-ob { margin-left: 6mm; }
 .pg table.tb { width: 100%; border-collapse: collapse; table-layout: fixed; border: .8pt solid #B5522B; }
