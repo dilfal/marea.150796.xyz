@@ -1,0 +1,7 @@
+# Su GitHub Pages ogni file del repo diventa pubblico: restano solo sul computer.
+*.md
+docs/
+tools/
+privato/
+*.json
+!manifest.webmanifest
