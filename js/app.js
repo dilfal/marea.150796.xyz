@@ -374,6 +374,9 @@
     if (S.sbloccato() && nascostoDa && Date.now() - nascostoDa >= M.config.bloccoMs) blocca();
     else riarmaInattivita();
   });
+  window.addEventListener('blur', function () { copri(true); });
+  window.addEventListener('focus', function () { if (!document.hidden) copri(false); });
+  window.addEventListener('pagehide', function () { copri(true); });
   window.addEventListener('pageshow', function (e) { document.title = 'Marea'; copri(false); if (e.persisted) { S.blocca(); ripulisci(); vista = { nome: 'blocco' }; disegna(); } });
   window.addEventListener('pagehide', function () { if (S.sbloccato()) S.salvaSubito(); });
 

@@ -17,9 +17,10 @@ Marea.Store = (function () {
   function salvaSubito() {
     clearTimeout(timer); timer = null;
     if (!chiave || !stato) return coda;
-    var k = chiave, json = JSON.stringify(stato);
+    var kc = chiave, json = JSON.stringify(stato);
     sporco = false;
     coda = coda.then(function () {
+      var k = chiave || kc;      /* la chiave si legge quando tocca a questo salvataggio: un cambio PIN in coda prima di lui ha già messo quella nuova */
       return C.cifra(k, json).then(function (b) { scrivi(K_DATI, { v: 1, iv: b.iv, ct: b.ct }); });
     }).catch(function () { sporco = true; if (Marea.Store && typeof Marea.Store.errore === 'function') Marea.Store.errore(); });
     return coda;
@@ -79,20 +80,25 @@ Marea.Store = (function () {
   /* cambio PIN atomico: prima si cifra il blob con la chiave nuova, poi si scrivono dati e meta di fila; se la scrittura fallisce si ripristina il vecchio */
   function cambiaPin(nuovo) {
     if (!chiave || !stato) return Promise.reject(new Error('bloccato'));
-    var salt = C.casuali(16);
-    return coda.then(function () { return C.chiave(nuovo, salt, C.ITER); }).then(function (k) {
-      return C.cifra(k, JSON.stringify(stato)).then(function (b) {
-        var vecchiaMeta = localStorage.getItem(K_META), vecchiDati = localStorage.getItem(K_DATI);
-        try {
-          scrivi(K_DATI, { v: 1, iv: b.iv, ct: b.ct });
-          scrivi(K_META, { v: 1, kdf: 'PBKDF2-SHA256', iter: C.ITER, salt: C.b64(salt), cifrario: 'AES-GCM-256' });
-        } catch (e) {
-          try { localStorage.setItem(K_DATI, vecchiDati); localStorage.setItem(K_META, vecchiaMeta); } catch (e2) { /* niente */ }
-          throw new Error('scrittura');
-        }
-        chiave = k; sporco = false;
+    var task = coda.then(function () {
+      if (!chiave || !stato) throw new Error('bloccato');
+      var salt = C.casuali(16);
+      return C.chiave(nuovo, salt, C.ITER).then(function (k) {
+        return C.cifra(k, JSON.stringify(stato)).then(function (b) {
+          var vecchiaMeta = localStorage.getItem(K_META), vecchiDati = localStorage.getItem(K_DATI);
+          try {
+            scrivi(K_DATI, { v: 1, iv: b.iv, ct: b.ct });
+            scrivi(K_META, { v: 1, kdf: 'PBKDF2-SHA256', iter: C.ITER, salt: C.b64(salt), cifrario: 'AES-GCM-256' });
+          } catch (e) {
+            try { localStorage.setItem(K_DATI, vecchiDati); localStorage.setItem(K_META, vecchiaMeta); } catch (e2) { /* niente */ }
+            throw new Error('scrittura');
+          }
+          chiave = k; sporco = false;
+        });
       });
     });
+    coda = task.catch(function () { /* l'errore va a chi ha chiamato */ });
+    return task;
   }
   function cancellaTutto() {
     chiave = null; stato = null; clearTimeout(timer);

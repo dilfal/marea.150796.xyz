@@ -53,6 +53,7 @@ Marea.Pdf = (function () {
       if (out.some(function (y) { return y.toLowerCase().indexOf(minus) >= 0; })) return;   /* uguale o contenuto in uno già scritto */
       out.push(x);
     });
+    if (sep === '. ') out = out.map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1); });   /* solo nel testo mostrato, non in quello salvato */
     return out.length ? out.join(sep) + (sep === '. ' ? '.' : '') : '';
   }
   function entro(sc) {
