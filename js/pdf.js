@@ -80,14 +80,14 @@ Marea.Pdf = (function () {
         cella(T(f.situazione) ? 'Temo di ' + T(f.situazione) : ''),
         cella(righes(em)),
         cella(righes(cons)),
-        cella([h('div', null, b('BT. '), elencoBT(f).join('; ')), obiett.length ? h('div', { class: 'sp' }, b('Obiettivi: '), obiett.join('; ')) : null]),
+        cella([h('div', null, b('BT. '), elencoBT(f).join('; ')), obiett.length ? h('div', { class: 'ob-cella' }, b('Obiettivi: '), obiett.join('; ')) : null]),
         cella(strat.join('; ')))));
     function righes(l) { return righe(l, false); }
     var leg = h('table', { class: 'legenda' }, h('tr', null,
       h('td', { style: 'width:48%' }, h('div', null, b('Legenda')), h('div', null, r('→ rosso'), ' = emozioni'), h('div', null, g('verde'), ' = azioni da fare'),
         h('div', null, h('span', { class: 'y' }, 'giallo'), ' = PRO/CONTRO'), h('div', null, b('BT'), ' = breve termine')),
       h('td', null, h('div', null, b('Il mio termometro di adesso')), h('div', null, '0-10:  ', f.emozioni.adesso !== null ? h('b', null, String(f.emozioni.adesso)) : '______'),
-        h('div', { class: 'sp' }, 'Come mi sento in una parola: ____________________'))));
+        h('div', { class: 'ob-cella' }, 'Come mi sento in una parola: ____________________'))));
     var pg = h('div', { class: 'pg pg-L' }, h('div', { class: 'pg-in' },
       h('div', { class: 'titolo-c' }, b('Scheda di pianificazione')), tb, h('div', { class: 'sp' }), leg));
     return pg;
@@ -99,7 +99,7 @@ Marea.Pdf = (function () {
     var rows = B.FASCE.map(function (fa, i) {
       var sf = s.fasce[i];
       return h('tr', { style: 'background:' + fa.colore },
-        h('td', { class: 'fascia' }, b(fa.nome), h('div', null, fa.titolo)),
+        h('td', { class: 'fascia' }, Marea.img(Marea.ImmaginiFascia[fa.id], 'pdf-fascia'), b(fa.nome), h('div', null, fa.titolo)),
         h('td', null, sf.fai.filter(T).map(function (x) { return h('div', null, '•  ' + x); })),
         h('td', null, sf.non.filter(T).map(function (x) { return h('div', null, '•  ' + x); })));
     });
@@ -170,9 +170,11 @@ Marea.Pdf = (function () {
 
     /* 3 dati di realtà */
     var rf = f.pensieri.length ? f.pensieri.map(function (x) { return [x.testo ? '“' + x.testo + '”' : '', T(x.fatti)]; }) : [['', ''], ['', '']];
+    rf.push([h('i', null, 'I fatti che trovo io'), T(f.fattiTrovati)]);
     var t3 = tabella([38, 62], ['Il pensiero dice…', 'I fatti dicono…'], rf, 'azzurro');
     gruppo(sez('Fare i dati di realtà', 'p-fatti'), p('piccolo', 'Controllo i fatti: separo ciò che è successo davvero da ciò che penso sia successo.'), t3[0]);
     t3.slice(1).forEach(function (el) { gruppo(el); });
+    gruppo(p('', b('Cosa mi dicono questi fatti? '), T(f.cosaDicono) || '', T(f.cosaDicono) ? '' : punti(2)));
     gruppo(p('', b('La mia frase dei fatti: '), T(f.fraseFatti) || '', T(f.fraseFatti) ? '' : punti(1)));
     var giu = [];
     f.emozioni.scelte.forEach(function (id) { giu.push([id, B.etichetta(B.EMOZIONI, id)]); });
@@ -239,7 +241,7 @@ Marea.Pdf = (function () {
 
     /* strategie */
     gruppo(sez('Strategie, come metterle in pratica', 'p-strategie'),
-      h('div', { class: 'box giallo' }, b('Prima il numero, poi la strategia. '), 'I dati di realtà e i pro/contro funzionano quando l’emozione è bassa (0-4). Quando è alta (8-10) la testa non riesce a ragionare e serve prima il corpo: non è un fallimento, è come funzionano le emozioni forti.'));
+      h('div', { class: 'box giallo' }, b('Prima il numero, poi la strategia. '), 'I dati di realtà e i pro/contro funzionano quando l’emozione è bassa (0-4). Quando è alta (8-10) la testa non riesce a ragionare e serve prima il corpo: non è un fallimento, è come funzionano le emozioni forti.' + (f.strategie.some(function (s) { return /^★/.test(s.nome); }) ? ' ★ = le strategie essenziali; le altre, se ho tempo.' : '')));
     if (!f.strategie.length) gruppo(p('', '…'), punti(3));
     var lettera = 0;
     B.FASI.forEach(function (fase) {
@@ -379,10 +381,10 @@ Marea.Pdf = (function () {
         if (i >= pagine.length) return Promise.resolve();
         var el = pagine[i], land = el.classList.contains('pg-L'), fmt = land ? 'landscape' : 'portrait';
         if (avanza) avanza(i + 1, pagine.length);
-        return window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false }).then(function (cv) {
+        return window.html2canvas(el, { scale: 1.75, backgroundColor: '#ffffff', logging: false }).then(function (cv) {
           var w = land ? 297 : 210, hh = land ? 210 : 297;
           if (!doc) doc = new window.jspdf.jsPDF({ orientation: fmt, unit: 'mm', format: 'a4', compress: true }); else doc.addPage('a4', fmt);
-          doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w, hh);
+          doc.addImage(cv.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, w, hh);
           testoInvisibile(doc, el);
           cv.width = cv.height = 0; i++;
           return new Promise(function (ok) { setTimeout(ok, 30); }).then(prossima);

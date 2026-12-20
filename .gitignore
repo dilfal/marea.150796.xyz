@@ -5,3 +5,6 @@ tools/
 privato/
 *.json
 !manifest.webmanifest
+
+# Immagini grezze (solo locali): in linea vanno solo le versioni in img/
+arte_grezza/

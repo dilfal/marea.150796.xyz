@@ -13,7 +13,7 @@ Marea.Modello = (function () {
       corpo: { scelti: [], libero: '' },
       conseguenze: { scelte: [], altre: '' },
       pensieri: [],
-      fraseFatti: '',
+      fraseFatti: '', fattiTrovati: '', cosaDicono: '',
       giustificate: {},
       volteA: [], volteB: [],
       confronto: B.CONFRONTO.map(function () { return ''; }),
@@ -103,7 +103,7 @@ Marea.Modello = (function () {
     var f = vuoto('Esempio: cena di lavoro');
     f.data = Marea.iso(new Date(Date.now() + 5 * 86400000));
     f.attivita = { cosa: 'Cena di fine anno con il lavoro', con: 'colleghi e colleghe, alcuni li conosco poco', quando: 'venerdì sera, dalle 20 alle 23', luogo: 'un ristorante in centro' };
-    f.situazione = 'di sentirmi lasciato da parte durante la cena e di sfogare la tensione con un messaggio pieno di accuse a un amico.';
+    f.situazione = 'sentirmi lasciato da parte durante la cena e di sfogare la tensione con un messaggio pieno di accuse a un amico.';
     f.emozioni = { scelte: ['ansia', 'esclusione', 'imbarazzo', 'curiosita'], altre: '', adesso: 4, temo: 7 };
     f.corpo = { scelti: ['stomaco', 'respiro', 'telefono'], libero: 'spalle rigide' };
     f.conseguenze = { scelte: ['rimuginio', 'messaggi', 'isolamento'], altre: '' };

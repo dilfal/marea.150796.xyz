@@ -119,6 +119,8 @@ Marea.Wizard = (function () {
         h('p', { class: 'et' }, 'Il pensiero dice…'), h('p', { class: 'cita' }, p.testo ? '“' + p.testo + '”' : '(pensiero ' + (i + 1) + ' senza testo)'),
         UI.campo('I fatti dicono…', null, p.fatti, function (v) { p.fatti = v; ctx.cambia(); })));
     });
+    box.appendChild(UI.campo('I fatti che trovo io', 'Altri fatti che mi vengono in mente, anche senza un pensiero collegato.', f.fattiTrovati, function (v) { f.fattiTrovati = v; ctx.cambia(); }));
+    box.appendChild(UI.campo('Cosa mi dicono questi fatti?', null, f.cosaDicono, function (v) { f.cosaDicono = v; ctx.cambia(); }));
     box.appendChild(UI.campo('Una frase corta con i fatti, da ripetermi', 'Breve e vera: la userò nella serata in una pagina.', f.fraseFatti, function (v) { f.fraseFatti = v; ctx.cambia(); }, { righe: 2 }));
     return box;
   };
@@ -291,7 +293,9 @@ Marea.Wizard = (function () {
       else f.strategie.push(Mo.daBib(lib.id));
       ctx.cambia(); ridisegna();
     });
+    var imgs = (Marea.ImmaginiStrategia[(s ? s.sid : lib.id)] || []).map(function (n) { return Marea.img(n, 'strat-img'); });
     c.appendChild(h('div', { class: 'strat-t' }, h('div', null, h('h3', null, nome), rif ? h('p', { class: 'rif' }, rif) : null), tasto));
+    if (imgs.length) c.appendChild(h('div', { class: 'strat-imgs' }, imgs));
     if (!s) {
       c.appendChild(h('details', { class: 'dett' }, h('summary', null, 'Anteprima'), h('p', null, lib.quando),
         h('ol', null, lib.passi.map(function (p) { return h('li', null, p); })), h('p', null, h('i', null, 'Perché aiuta: ' + lib.perche))));
@@ -320,11 +324,11 @@ Marea.Wizard = (function () {
     box.appendChild(h('h3', null, 'Il mio termometro, da 0 a 10'));
     B.FASCE.forEach(function (fa, i) {
       var sf = s.fasce[i];
-      var b = h('div', { class: 'banda ' + fa.id }, h('h4', null, fa.nome + ' · ' + fa.titolo));
+      var b = h('div', { class: 'banda ' + fa.id }, h('h4', null, Marea.img(Marea.ImmaginiFascia[fa.id], 'illu-fascia'), fa.nome + ' · ' + fa.titolo));
       [0, 1, 2].forEach(function (k) {
         b.appendChild(UI.campo('Cosa faccio ' + (k + 1), null, sf.fai[k] || '', function (v) { sf.fai[k] = v; mod(); }, { breve: true }));
       });
-      [0, 1].forEach(function (j) {
+      [0, 1, 2].forEach(function (j) {
         b.appendChild(UI.campo('Cosa NON faccio ' + (j + 1), null, sf.non[j] || '', function (v) { sf.non[j] = v; mod(); }, { breve: true }));
       });
       box.appendChild(b);

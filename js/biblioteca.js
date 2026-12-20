@@ -45,7 +45,7 @@ Marea.Bib = (function () {
   ];
   var FASI = [
     ['prima', 'Prima'], ['d04', 'Durante · fascia 0-4'], ['d57', 'Durante · fascia 5-7'], ['d810', 'Durante · fascia 8-10'],
-    ['sale', 'Se sale'], ['dopo', 'Il giorno dopo']
+    ['sale', 'Se sale'], ['dopo', 'Il giorno dopo'], ['facoltativo', 'Facoltativo']
   ];
   var FASCE = [
     { id: 'verde', nome: '0-4', titolo: 'Resto nella situazione', colore: '#C6E0B4', fase: 'd04' },
@@ -119,10 +119,10 @@ Marea.Bib = (function () {
         'Regola: dal 5 in su scrivo solo il messaggio-segnale. Una bozza si manda solo dopo 30 minuti e se il numero è 0-4.'],
       perche: 'se la misuro la vedo salire prima che esploda.',
       azione: 'Controllo il numero ogni tanto' },
-    { id: 'aiuto', fase: 'prima', nome: 'Chiedere aiuto (facoltativo)', rif: 'GET · supporto sociale e PRO/CONTRO',
-      quando: 'quando e se voglio: non c’è nessuna scadenza e nessun obbligo.',
-      passi: ['Se chiedere aiuto a una persona di riferimento oggi non è possibile o non mi va, va bene così.',
-        'Se un giorno voglio guardarci, posso farlo con un PRO/CONTRO: scrivo i pro e i contro e do a ciascuno un punteggio da 1 a 10.',
+    { id: 'aiuto', fase: 'facoltativo', nome: 'Chiedere aiuto (facoltativo)', rif: 'GET · supporto sociale e PRO/CONTRO',
+      quando: 'facoltativo: se un giorno voglio pensarci. Non c’è nessuna scadenza e nessun obbligo.',
+      passi: ['Se chiedere aiuto oggi non è possibile o non mi va, va bene così: non è un obbligo.',
+        'Se un giorno voglio pensarci, scrivo i PRO e i CONTRO di chiedere aiuto a chi mi segue e do a ciascuno un punteggio da 1 a 10.',
         'Decido io, con i miei tempi.'],
       perche: 'decido io, senza sentirmi in colpa.' },
     { id: 'fatti', fase: 'd04', nome: 'Controllo dei fatti con una frase corta', rif: 'DBT · Regolazione delle emozioni, scheda 8 (Check the Facts)',

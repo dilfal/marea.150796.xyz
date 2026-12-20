@@ -23,6 +23,8 @@
     M.vuota(main);
     document.body.classList.toggle('bloccato', vista.nome === 'blocco' || vista.nome === 'setup');
     document.getElementById('btnBlocca').hidden = !S.sbloccato();
+    var sfondoBlocco = (vista.nome === 'blocco' || vista.nome === 'setup') && M.Immagini.blocco;
+    document.body.style.backgroundImage = sfondoBlocco ? 'linear-gradient(rgba(12,11,20,.55), rgba(12,11,20,.82)), url(' + M.Immagini.blocco + ')' : '';
     var f = vista.id ? S.foglio(vista.id) : null;
     if (vista.nome !== 'blocco' && vista.nome !== 'setup' && !S.sbloccato()) { vista = { nome: 'blocco' }; }
     if (vista.id && !f && ['foglio', 'compila', 'serata', 'revisione'].indexOf(vista.nome) >= 0) vista = { nome: 'archivio' };
@@ -63,7 +65,7 @@
         attesa(); btn.disabled = S.attesaRimasta() > 0; inp.focus();
       });
     });
-    main.appendChild(h('section', { class: 'schermo-blocco' }, M.img('blocco', 'illu-blocco'), h('h1', null, 'Marea'), h('p', { class: 'lede' }, 'Inserisci il tuo PIN.'), form));
+    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Marea'), h('p', { class: 'lede' }, 'Inserisci il tuo PIN.'), form));
     attesa();
     if (S.attesaRimasta() <= 0) inp.focus();
   }
@@ -82,7 +84,7 @@
       btn.disabled = true; btn.textContent = 'Preparo la cassaforte…';
       S.crea(p1).then(function () { scena('archivio'); }, function () { btn.disabled = false; btn.textContent = 'Crea il PIN e comincia'; err.textContent = 'Non riesco a salvare su questo dispositivo.'; });
     });
-    main.appendChild(h('section', { class: 'schermo-blocco' }, M.img('blocco', 'illu-blocco'), h('h1', null, 'Benvenuto in Marea'),
+    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Benvenuto in Marea'),
       h('p', { class: 'lede' }, 'Qui prepari con calma le situazioni difficili, una domanda alla volta. Tutto resta solo su questo telefono, cifrato con un PIN.'),
       h('div', { class: 'riquadro avviso' }, h('b', null, 'Se dimentichi il PIN, i dati non si possono recuperare. '),
         'Nessuno può aprirli senza, nemmeno io. Per sicurezza, ogni tanto fai un backup cifrato (Impostazioni → Esporta): lo potrai importare di nuovo.'),
@@ -98,6 +100,7 @@
     lista.forEach(function (f) {
       var fatti = W.STEPS.filter(function (s) { return s.fatto(f); }).length;
       elenco.appendChild(h('article', { class: 'carta' },
+        M.img(M.copertina(f.id), 'thumb'),
         h('div', { class: 'carta-t' }, h('h3', null, h('button', { type: 'button', class: 'link', onclick: function () { scena('foglio', f.id); } }, T(f.titolo) || 'Senza titolo')), badge(f.stato)),
         h('p', { class: 'piccolo' }, f.data ? 'Evento: ' + M.dataIt(f.data) + ' · ' : '', fatti + ' passi su ' + W.STEPS.length + ' compilati'),
         h('div', { class: 'riga-pulsanti' },
@@ -114,7 +117,6 @@
         h('div', { class: 'riga-pulsanti' },
           h('button', { type: 'button', class: 'btn', id: 'btnNuovo', onclick: nuovo }, 'Nuovo foglio'),
           h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnEsempio', onclick: carica }, 'Carica l’esempio'))),
-      M.img('archivio', 'illu-archivio'),
       h('h2', null, 'Archivio'), elenco,
       h('div', { class: 'riga-pulsanti' },
         h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnImporta', onclick: function () { nascosto.click(); } }, 'Importa un backup'),
@@ -188,7 +190,7 @@
       T(s.segnali) ? h('div', { class: 'gr-segnali' }, h('b', null, 'Segnali del corpo: '), s.segnali) : null,
       B.FASCE.map(function (fa, i) {
         var sf = s.fasce[i];
-        return h('section', { class: 'gr-banda ' + fa.id }, h('h2', null, fa.nome + ' · ' + fa.titolo),
+        return h('section', { class: 'gr-banda ' + fa.id }, h('h2', null, M.img(M.ImmaginiFascia[fa.id], 'illu-fascia'), fa.nome + ' · ' + fa.titolo),
           h('h3', null, 'Cosa faccio'), h('ul', null, sf.fai.filter(T).map(function (x) { return h('li', null, x); })),
           h('h3', null, 'Cosa NON faccio'), h('ul', null, sf.non.filter(T).map(function (x) { return h('li', null, x); })));
       }),
