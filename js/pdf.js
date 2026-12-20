@@ -10,6 +10,38 @@ Marea.Pdf = (function () {
   var PX = 96 / 25.4;                                  /* pixel per millimetro (CSS) */
   var DIM = { L: [297, 210], P: [210, 297] };
 
+  /* taglia un testo in pezzi di al massimo n caratteri, preferendo la fine di una frase e poi uno spazio */
+  function tagliaTesto(t, n) {
+    var out = [];
+    t = String(t);
+    while (t.length > n) {
+      var c = Math.max(t.lastIndexOf('. ', n), t.lastIndexOf('? ', n), t.lastIndexOf('! ', n), t.lastIndexOf('\n', n));
+      if (c < n * 0.4) c = t.lastIndexOf(' ', n);
+      if (c <= 0) c = n; else c += 1;
+      out.push(t.slice(0, c).replace(/\s+$/, '')); t = t.slice(c).replace(/^\s+/, '');
+    }
+    if (t.length) out.push(t);
+    return out;
+  }
+  /* un blocco più alto di una pagina (paragrafo con testo lunghissimo): lo si divide in due a metà del suo testo più lungo, finché sta in una pagina */
+  function nodiTesto(el) {
+    var l = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    while (w.nextNode()) l.push(w.currentNode);
+    return l;
+  }
+  function dividi(el) {
+    var tn = nodiTesto(el), best = 0;
+    tn.forEach(function (n, i) { if (n.nodeValue.length > tn[best].nodeValue.length) best = i; });
+    var testo = tn[best].nodeValue;
+    if (testo.length < 80) return null;
+    var pz = tagliaTesto(testo, Math.ceil(testo.length / 2) + 20);
+    if (pz.length < 2) pz = [testo.slice(0, Math.floor(testo.length / 2)), testo.slice(Math.floor(testo.length / 2))];
+    var a = el.cloneNode(true), b = el.cloneNode(true), ta = nodiTesto(a), tb = nodiTesto(b);
+    ta.forEach(function (n, i) { n.nodeValue = i === best ? pz[0] : n.nodeValue; });
+    tb.forEach(function (n, i) { n.nodeValue = i === best ? pz.slice(1).join(' ') : ''; });
+    return [a, b];
+  }
+
   /* ---------- piccoli mattoni ---------- */
   function r(t) { return h('span', { class: 'r' }, t); }          /* emozione: rosso */
   function g(t) { return h('span', { class: 'g' }, t); }          /* azione: verde */
@@ -40,6 +72,17 @@ Marea.Pdf = (function () {
         return h('td', { colspan: spec.span || null, class: spec.cls || null }, spec.n);
       }));
     }
+    /* una cella di solo testo molto lunga si divide su più righe di tabella (le altre celle restano vuote nelle righe di continuazione) */
+    var LIM = 1100, nuove = [];
+    righe.forEach(function (rg) {
+      var celle = rg.celle || rg;
+      var k = -1;
+      if (!rg.celle) celle.forEach(function (c, ci) { if (k < 0 && typeof c === 'string' && c.length > LIM) k = ci; });
+      if (k < 0) { nuove.push(rg); return; }
+      var pezzi = tagliaTesto(celle[k], LIM);
+      pezzi.forEach(function (pz, n) { nuove.push(celle.map(function (c, ci) { return ci === k ? pz : (n === 0 ? c : ''); })); });
+    });
+    righe = nuove;
     var out = [];
     righe.forEach(function (rg, i) {
       var corpo = [];
@@ -308,6 +351,28 @@ Marea.Pdf = (function () {
         if (cur.usato + alt > Hmax && cur.usato > 0) { pagine.push(cur); cur = nuovaPagina(3 + pagine.length); }
         cur.inn.appendChild(w); cur.usato += alt;
       }
+      /* blocchi più alti di una pagina: si dividono (solo testo semplice) prima di impaginare */
+      var Hm = Hmax;
+      wrapG.forEach(function (ws, gi) {
+        var nuovi = [];
+        ws.forEach(function (w) {
+          var coda = [w.firstChild];
+          if (w.getBoundingClientRect().height <= Hm || w.firstChild.tagName === 'TABLE') { nuovi.push(w); return; }
+          var pezzi = [], guard = 0;
+          while (coda.length && guard++ < 60) {
+            var e = coda.shift(), t = h('div', { class: 'blk' }, e);
+            dentro.appendChild(t);
+            if (t.getBoundingClientRect().height <= Hm) { pezzi.push(t); continue; }
+            var d = dividi(e);
+            dentro.removeChild(t);
+            if (!d) { dentro.appendChild(t); pezzi.push(t); continue; }
+            coda.unshift(d[0], d[1]);
+          }
+          if (w.parentNode) w.parentNode.removeChild(w);
+          pezzi.forEach(function (x) { nuovi.push(x); });
+        });
+        wrapG[gi] = nuovi;
+      });
       var alt = new Map();
       wrapG.forEach(function (ws) { ws.forEach(function (w) { var cs = getComputedStyle(w); alt.set(w, w.getBoundingClientRect().height + parseFloat(cs.marginBottom || 0)); }); });
       wrapG.forEach(function (ws) {

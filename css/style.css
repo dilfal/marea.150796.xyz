@@ -197,3 +197,5 @@ table.legenda td { padding: 2.5mm 4mm; vertical-align: top; font-size: 10pt; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .pg .ob-cella { margin-top: 2mm; }
+
+#copertura { position: fixed; inset: 0; z-index: 999; background: #0e0d16 center / cover no-repeat; }

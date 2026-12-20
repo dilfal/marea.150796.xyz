@@ -5,7 +5,7 @@
   var T = function (s) { return (s || '').trim(); };
   var main = document.getElementById('app');
   var PAGINA_NEUTRA = 'https://www.ilmeteo.it/';
-  var BLOCCO_MS = 2 * 60 * 1000;
+  M.config = { bloccoMs: 2 * 60 * 1000, inattivoMs: 5 * 60 * 1000 };
   var vista = { nome: 'blocco', id: null, passo: 0 };
   var nascostoDa = 0, ricaricaAlBlocco = false;
 
@@ -36,9 +36,9 @@
   /* ----- blocco e primo avvio ----- */
   function campoPin(id, etichetta) {
     return h('div', { class: 'campo' }, h('label', { class: 'et', for: id }, etichetta),
-      h('input', { type: 'password', id: id, class: 'pin', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '6', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }));
+      h('input', { type: 'password', id: id, class: 'pin', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '10', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }));
   }
-  function soloCifre(el) { el.addEventListener('input', function () { el.value = el.value.replace(/\D/g, '').slice(0, 6); }); }
+  function soloCifre(el) { el.addEventListener('input', function () { el.value = el.value.replace(/\D/g, '').slice(0, 10); }); }
 
   function vBlocco() {
     if (!S.configurato()) { vista = { nome: 'setup' }; return vSetup(); }
@@ -57,9 +57,9 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (S.attesaRimasta() > 0) return;
-      var v = inp.value; if (v.length < 4) { err.textContent = 'Il PIN ha da 4 a 6 cifre.'; return; }
+      var v = inp.value; if (v.length < 4) { err.textContent = 'Il PIN ha da 4 a 10 cifre.'; return; }
       btn.disabled = true; btn.textContent = 'Sblocco…'; err.textContent = '';
-      S.sblocca(v).then(function () { scena('archivio'); }, function (er) {
+      S.sblocca(v).then(function () { riarmaInattivita(); scena('archivio'); }, function (er) {
         btn.textContent = 'Sblocca'; inp.value = '';
         if (er && er.message === 'pin') err.textContent = 'PIN non corretto.';
         attesa(); btn.disabled = S.attesaRimasta() > 0; inp.focus();
@@ -72,17 +72,17 @@
 
   function vSetup() {
     var err = h('p', { class: 'errore', role: 'alert' });
-    var a = campoPin('pin1', 'Scegli un PIN (da 4 a 6 cifre)'), b2 = campoPin('pin2', 'Ripeti il PIN');
+    var a = campoPin('pin1', 'Scegli un PIN (da 4 a 10 cifre: più è lungo, meglio protegge)'), b2 = campoPin('pin2', 'Ripeti il PIN');
     soloCifre(a.querySelector('input')); soloCifre(b2.querySelector('input'));
     var btn = h('button', { type: 'submit', class: 'btn btn-block' }, 'Crea il PIN e comincia');
     var form = h('form', { autocomplete: 'off' }, a, b2, btn, err);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var p1 = a.querySelector('input').value, p2 = b2.querySelector('input').value;
-      if (!/^\d{4,6}$/.test(p1)) { err.textContent = 'Il PIN deve avere da 4 a 6 cifre.'; return; }
+      if (!/^\d{4,10}$/.test(p1)) { err.textContent = 'Il PIN deve avere da 4 a 10 cifre.'; return; }
       if (p1 !== p2) { err.textContent = 'I due PIN non coincidono.'; return; }
       btn.disabled = true; btn.textContent = 'Preparo la cassaforte…';
-      S.crea(p1).then(function () { scena('archivio'); }, function () { btn.disabled = false; btn.textContent = 'Crea il PIN e comincia'; err.textContent = 'Non riesco a salvare su questo dispositivo.'; });
+      S.crea(p1).then(function () { riarmaInattivita(); scena('archivio'); }, function () { btn.disabled = false; btn.textContent = 'Crea il PIN e comincia'; err.textContent = 'Non riesco a salvare su questo dispositivo.'; });
     });
     main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Benvenuto in Marea'),
       h('p', { class: 'lede' }, 'Qui prepari con calma le situazioni difficili, una domanda alla volta. Tutto resta solo su questo telefono, cifrato con un PIN.'),
@@ -316,13 +316,14 @@
       h('p', { class: 'piccolo' }, 'Marea versione ' + M.versione + '. Nessuna rete, nessuna notifica: tutto resta su questo telefono.')));
   }
   function cambiaPin() {
-    var a = h('input', { type: 'password', id: 'np1', inputmode: 'numeric', maxlength: '6', autocomplete: 'off' }), b2 = h('input', { type: 'password', id: 'np2', inputmode: 'numeric', maxlength: '6', autocomplete: 'off' });
-    soloCifre(a); soloCifre(b2);
-    var corpo = h('div', null, h('div', { class: 'campo' }, h('label', { class: 'et', for: 'np1' }, 'Nuovo PIN (4-6 cifre)'), a), h('div', { class: 'campo' }, h('label', { class: 'et', for: 'np2' }, 'Ripeti il nuovo PIN'), b2));
-    UI.dialogo('Cambia il PIN', corpo, [{ testo: 'Annulla', valore: false, classe: 'btn-ghost' }, { testo: 'Cambia', valore: true }]).then(function (ok) {
+    function pinCampo(id, et) { var el = h('input', { type: 'password', id: id, inputmode: 'numeric', maxlength: '10', autocomplete: 'off' }); soloCifre(el); return [el, h('div', { class: 'campo' }, h('label', { class: 'et', for: id }, et), el)]; }
+    var v0 = pinCampo('np0', 'PIN attuale'), a = pinCampo('np1', 'Nuovo PIN (4-10 cifre)'), b2 = pinCampo('np2', 'Ripeti il nuovo PIN');
+    UI.dialogo('Cambia il PIN', h('div', null, v0[1], a[1], b2[1]), [{ testo: 'Annulla', valore: false, classe: 'btn-ghost' }, { testo: 'Cambia', valore: true }]).then(function (ok) {
       if (!ok) return;
-      if (!/^\d{4,6}$/.test(a.value) || a.value !== b2.value) { M.avviso('PIN non valido o diverso nei due campi.'); return; }
-      S.cambiaPin(a.value).then(function () { M.avviso('PIN cambiato.'); });
+      if (!/^\d{4,10}$/.test(a[0].value) || a[0].value !== b2[0].value) { M.avviso('Il nuovo PIN non è valido (4-10 cifre) o è diverso nei due campi.'); return; }
+      S.verifica(v0[0].value).then(function () { return S.cambiaPin(a[0].value); }).then(function () { M.avviso('PIN cambiato.'); }, function (e) {
+        M.avviso(e && e.message === 'pin' ? 'Il PIN attuale non è corretto.' : e && e.message === 'attesa' ? 'Troppi tentativi: riprova tra poco.' : 'Non sono riuscito a cambiare il PIN: i dati sono rimasti come prima.');
+      });
     });
   }
   function cancellaTutto() {
@@ -342,17 +343,38 @@
     vista = { nome: 'blocco' }; disegna();
   }
   function uscitaRapida() {
-    S.blocca(); ripulisci(); M.vuota(main);
+    /* si salva (al massimo ~300 ms di attesa), ma la schermata si svuota subito */
+    var salvato = S.sbloccato() ? S.salvaSubito() : Promise.resolve();
+    S.blocca(); ripulisci(); M.vuota(main); copri(true);
     document.title = 'Meteo';
-    location.replace(PAGINA_NEUTRA);
+    var fatto = false;
+    function vai() { if (fatto) return; fatto = true; location.replace(PAGINA_NEUTRA); }
+    setTimeout(vai, 300);
+    salvato.then(vai, vai);
   }
+  /* copertura a tutto schermo quando l'app va in background: l'anteprima dello switcher non mostra i testi */
+  function copri(si) {
+    var c = document.getElementById('copertura'); if (!c) return;
+    if (si) { c.style.backgroundImage = M.Immagini.blocco ? 'linear-gradient(rgba(12,11,20,.55), rgba(12,11,20,.82)), url(' + M.Immagini.blocco + ')' : ''; c.hidden = false; }
+    else c.hidden = true;
+  }
+  /* blocco per inattività in primo piano */
+  var timerInattivo = null;
+  function riarmaInattivita() {
+    clearTimeout(timerInattivo);
+    if (!S.sbloccato()) return;
+    timerInattivo = setTimeout(function () { if (S.sbloccato()) blocca(); }, M.config.inattivoMs);
+  }
+  ['pointerdown', 'keydown', 'input', 'scroll', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, riarmaInattivita, { passive: true, capture: true }); });
   document.getElementById('btnBlocca').addEventListener('click', blocca);
   document.getElementById('btnEsci').addEventListener('click', uscitaRapida);
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { nascostoDa = Date.now(); return; }
-    if (S.sbloccato() && nascostoDa && Date.now() - nascostoDa >= BLOCCO_MS) blocca();
+    if (document.hidden) { nascostoDa = Date.now(); if (S.sbloccato()) S.salvaSubito(); copri(true); return; }
+    copri(false);
+    if (S.sbloccato() && nascostoDa && Date.now() - nascostoDa >= M.config.bloccoMs) blocca();
+    else riarmaInattivita();
   });
-  window.addEventListener('pageshow', function (e) { if (e.persisted) { S.blocca(); ripulisci(); vista = { nome: 'blocco' }; disegna(); } });
+  window.addEventListener('pageshow', function (e) { document.title = 'Marea'; copri(false); if (e.persisted) { S.blocca(); ripulisci(); vista = { nome: 'blocco' }; disegna(); } });
   window.addEventListener('pagehide', function () { if (S.sbloccato()) S.salvaSubito(); });
 
   /* ---------- avvio ---------- */
@@ -362,6 +384,7 @@
       reg.addEventListener('updatefound', function () { if (navigator.serviceWorker.controller) ricaricaAlBlocco = true; });
     }).catch(function () { /* senza service worker l'app funziona lo stesso */ });
   }
+  S.errore = function () { M.avviso('Non riesco a salvare: la memoria del telefono potrebbe essere piena.'); };
   disegna();
   window.Marea.debug = { stato: function () { return vista; }, blocca: blocca };
 })();
