@@ -40,8 +40,19 @@ Marea.Store = (function () {
   function salvaChiave(k) { return conDb(function (st) { return st.put(k, VOCE); }); }
   /* nuova chiave non estraibile; si salva e si rilegge per essere sicuri che il browser la tenga davvero */
   function creaChiave() {
-    return C.generaChiave().then(function (k) {
-      return salvaChiave(k).then(leggiChiave).then(function (l) { if (!l) throw errore('idb'); return l; });
+    return C.generaChiave().then(function (nuova) {
+      /* get + add nella stessa transazione: se un altro avvio ha già creato la chiave, si usa quella (add fallirebbe) */
+      return apriDb().then(function (db) {
+        return new Promise(function (ok, ko) {
+          var tx;
+          try {
+            tx = db.transaction(OGG, 'readwrite'); var st = tx.objectStore(OGG), g = st.get(VOCE);
+            g.onsuccess = function () { if (!g.result) st.add(nuova, VOCE); };
+          } catch (e) { db.close(); ko(errore('idb')); return; }
+          tx.oncomplete = function () { db.close(); ok(); };
+          tx.onerror = tx.onabort = function () { db.close(); ko(errore('idb')); };
+        });
+      }).then(leggiChiave).then(function (l) { if (!l) throw errore('idb'); return l; });
     }, function () { throw errore('idb'); });
   }
   function scriviBlob(k, json) {
@@ -112,17 +123,21 @@ Marea.Store = (function () {
     chiave = null; stato = null; sporco = false;
   }
   function cancellaTutto() {
-    chiave = null; stato = null; chiaveNuova = null; clearTimeout(timer);
-    [K_META, K_DATI, K_DATI2, K_TENT, 'marea.tema'].forEach(function (k) { localStorage.removeItem(k); });
-    return new Promise(function (ok) {
-      if (!window.indexedDB) { ok(); return; }
-      var r;
-      try { r = indexedDB.deleteDatabase(DB); } catch (e) { ok(); return; }
-      r.onsuccess = r.onerror = r.onblocked = function () { ok(); };
-    });
+    clearTimeout(timer); timer = null; chiave = null; stato = null; chiaveNuova = null; sporco = false;
+    function pulisci() { [K_META, K_DATI, K_DATI2, K_TENT, 'marea.tema'].forEach(function (k) { localStorage.removeItem(k); }); }
+    /* si aspetta che un salvataggio già in coda finisca, poi si cancella tutto (anche il blob che avesse appena scritto) */
+    return coda.catch(function () { /* niente */ }).then(function () {
+      pulisci();
+      return new Promise(function (ok) {
+        if (!window.indexedDB) { ok(); return; }
+        var r;
+        try { r = indexedDB.deleteDatabase(DB); } catch (e) { ok(); return; }
+        r.onsuccess = r.onerror = r.onblocked = function () { ok(); };
+      });
+    }).then(pulisci);
   }
 
-/* ---- fogli ---- */
+  /* ---- fogli ---- */
   function fogli() { return stato ? stato.fogli : []; }
   function foglio(id) { return fogli().filter(function (f) { return f.id === id; })[0] || null; }
   function aggiungi(f) { stato.fogli.unshift(f); salva(); return f; }

@@ -57,7 +57,7 @@
     main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Non riesco ad aprire Marea'), h('div', { class: 'riquadro avviso', role: 'alert' }, testo), h('div', { class: 'riga-pulsanti' }, azioni)));
   }
   function ricomincia() {
-    UI.conferma('Ricominciare da zero?', 'I fogli che non si riescono a leggere vengono cancellati da questo dispositivo. Non si può annullare.', 'Cancella e ricomincia', true).then(function (ok) {
+    UI.conferma('Ricominciare da zero?', 'Prima prova con Riprova. I fogli che non si riescono a leggere vengono cancellati da questo dispositivo. Non si può annullare.', 'Cancella e ricomincia', true).then(function (ok) {
       if (ok) S.cancellaTutto().then(iniziaApp);
     });
   }
