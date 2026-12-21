@@ -51,5 +51,8 @@ window.Marea = window.Marea || {};
     el.textContent = testo; el.hidden = false;
     clearTimeout(tm); tm = setTimeout(function () { el.hidden = true; }, 3200);
   }
-  M.h = h; M.svg = svg; M.vuota = vuota; M.uid = uid; M.iso = iso; M.dataIt = dataIt; M.copia = copia; M.avviso = avviso; M.pad = pad;
+  /* un pensiero tra virgolette, una volta sola (se il testo ne ha già, non se ne aggiungono) */
+  function senzaVirg(t) { return String(t || '').trim().replace(/^[“”«»"‘’'\s]+/, '').replace(/[“”«»"‘’'\s]+$/, ''); }
+  function virg(t) { t = senzaVirg(t); return t ? '“' + t + '”' : ''; }
+  M.virg = virg; M.senzaVirg = senzaVirg; M.h = h; M.svg = svg; M.vuota = vuota; M.uid = uid; M.iso = iso; M.dataIt = dataIt; M.copia = copia; M.avviso = avviso; M.pad = pad;
 })(window.Marea);

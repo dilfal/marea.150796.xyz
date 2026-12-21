@@ -13,11 +13,11 @@ Marea.Bib = (function () {
     { id: 'tristezza', nome: 'Tristezza e mancanza', voci: [['nodo', 'nodo in gola'], ['occhi', 'occhi che pizzicano'], ['peso', 'peso sul petto']] },
     { id: 'paura', nome: 'Paura', voci: [['stomaco', 'stomaco chiuso'], ['respiro', 'respiro corto']] },
     { id: 'azione', nome: 'Segnale d’azione', voci: [['telefono', 'la mano che cerca il telefono'], ['scrivere', 'voglia di scrivere subito']] },
-    { id: 'distacco', nome: 'Segnale di distacco', voci: [['irreale', 'mi sento staccato dalle cose, come se non fossero reali'], ['ovattati', 'suoni ovattati']] }
+    { id: 'distacco', nome: 'Segnale di distacco', voci: [['irreale', 'mi sento staccata dalle cose, come se non fossero reali'], ['ovattati', 'suoni ovattati']] }
   ];
   var CONSEGUENZE = [
     ['rimuginio', 'Rimuginio'], ['messaggi', 'Messaggi aggressivi'], ['pianto', 'Pianto'], ['isolamento', 'Isolamento'],
-    ['abbuffata', 'Abbuffata'], ['sostanze', 'Alcol o sostanze'], ['oggetti', 'Gesti di rabbia contro oggetti'], ['farmi-male', 'Impulso a farmi del male']
+    ['abbuffata', 'Abbuffata'], ['oggetti', 'Gesti di rabbia contro oggetti'], ['farmi-male', 'Impulso a farmi del male']
   ];
   var TRAPPOLE = [
     ['generalizzazione', 'Generalizzare', 'uso parole come “sempre”, “mai”, “tutte le volte”'],
@@ -25,7 +25,7 @@ Marea.Bib = (function () {
     ['lettura', 'Leggere nella mente', 'decido io cosa pensa o sente l’altra persona'],
     ['catastrofe', 'Prevedere il peggio', 'immagino che finirà nel peggiore dei modi'],
     ['tuttonulla', 'Tutto o niente', 'o va benissimo o è un disastro'],
-    ['autogiudizio', 'Giudicare me stesso/a', 'tratto un pensiero come se fosse un’azione'],
+    ['autogiudizio', 'Giudicare me stessa', 'tratto un pensiero come se fosse un’azione'],
     ['memoria', 'Ricordo solo le volte che confermano la paura', 'le altre volte restano indietro'],
     ['personalizzazione', 'Pensare che sia tutto riferito a me', 'prendo sul personale ciò che forse non lo è']
   ];
@@ -56,7 +56,7 @@ Marea.Bib = (function () {
   /* strategia: id, fase, nome, rif, quando, passi[], perche, azione (breve, per la serata in una pagina) */
   var STRATEGIE = [
     { id: 'cope-ahead', fase: 'prima', nome: 'Prepararmi in anticipo', rif: 'DBT · Regolazione delle emozioni, scheda 19 (Cope Ahead)',
-      quando: 'nei giorni prima, in un momento tranquillo e da solo/a.',
+      quando: 'nei giorni prima, in un momento tranquillo e da sola.',
       passi: ['Descrivo la situazione che mi preoccupa: dove sono, chi c’è, cosa succede.',
         'Scelgo prima le abilità che voglio usare (per esempio respiro, frase dei fatti, una pausa).',
         'Immagino la scena adesso, in prima persona, come se ci fossi davvero, e la vivo mentre uso le abilità scelte.',
@@ -69,7 +69,7 @@ Marea.Bib = (function () {
         'E, esprimo come mi sento: «Ho paura di stare male quella sera e di sfogarmi con te. Mi dispiace quando succede.»',
         'A, affermo cosa chiedo: «Mi aiuterebbe sapere quando ci sentiamo e avere un segnale per i momenti difficili.»',
         'R, rinforzo: «Così stiamo bene tutte e due.»',
-        'M, tengo la mente sull’obiettivo: se si va fuori tema, ripeto con gentilezza la richiesta. A, appaio sicuro/a: tono calmo. N, negozio: se un orario non va, ne troviamo un altro.',
+        'M, tengo la mente sull’obiettivo: se si va fuori tema, ripeto con gentilezza la richiesta. A, appaio sicura: tono calmo. N, negozio: se un orario non va, ne troviamo un altro.',
         'Gli accordi: una fascia oraria per sentirci (meglio una fascia che un minuto preciso), quanti messaggi al massimo, e il messaggio-segnale.',
         'Dove ci scriviamo: ______________________',
         'Modello di messaggio: «Ciao, posso chiederti una cosa per la serata del ___? Vorrei metterci d’accordo su quando sentirci. Dimmi quando ti va bene.»'],
@@ -96,12 +96,11 @@ Marea.Bib = (function () {
       quando: 'da adesso fino all’evento: stanchezza, sonno e cibo cambiano quanto pesa un pensiero.',
       passi: ['Curare le malattie fisiche: se sto male, vado dal medico.',
         'Mangiare in modo equilibrato, a orari regolari, anche se i pasti sono diversi.',
-        'Evitare alcol e sostanze: peggiorano le emozioni e abbassano i freni.',
         'Dormire in modo regolare, a un orario il più possibile fisso.',
         'Fare movimento: un po’ di camminata, se posso.',
         'In più: un momento per me ogni giorno (una passeggiata, un tè, una canzone con le cuffie).',
         'Durante la cena o l’evento: mangio con calma; se sento la spinta a mangiare senza fermarmi, mi alzo e vado un momento fuori o in bagno.'],
-      perche: 'se arrivo stanco/a e a digiuno, qualsiasi pensiero pesa il doppio.' },
+      perche: 'se arrivo stanca e a digiuno, qualsiasi pensiero pesa il doppio.' },
     { id: 'posto-scusa', fase: 'prima', nome: 'Un posto e una scusa pronti', rif: 'GET · preparazione pratica',
       quando: 'prima della serata, per non improvvisare.',
       passi: ['Scelgo il mio posto: il bagno, il balcone, il cortile, la cucina.',
@@ -201,7 +200,7 @@ Marea.Bib = (function () {
     { id: 'riparare', fase: 'dopo', nome: 'Riparare il giorno dopo senza punirmi', rif: 'GET · revisione della pianificazione',
       quando: 'il giorno dopo, a emozione bassa.',
       passi: ['Se è andata bene: me lo riconosco e lo scrivo.',
-        'Se c’è stato uno sfogo: riparo con un messaggio breve e sincero («mi dispiace per come ti ho scritto, ero spaventato/a»), senza punirmi.',
+        'Se c’è stato uno sfogo: riparo con un messaggio breve e sincero («mi dispiace per come ti ho scritto, ero spaventata»), senza punirmi.',
         'Porto la situazione al gruppo Crisi o a chi mi segue, senza giudicarmi.',
         'Revisione: cosa ha funzionato? cosa no? cosa cambio la prossima volta?'],
       perche: 'una regola che salta non è un fallimento: è un’informazione.' }

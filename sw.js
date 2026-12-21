@@ -1,5 +1,5 @@
 /* Marea – service worker: tiene l’app in memoria per usarla anche senza rete. Nessuna chiamata a servizi esterni. */
-var CACHE = 'marea-v3';
+var CACHE = 'marea-v4';
 var FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/version.js', 'js/util.js', 'js/immagini.js', 'js/crypto.js', 'js/store.js', 'js/biblioteca.js', 'js/modello.js', 'js/campi.js', 'js/wizard.js', 'js/pdf.js', 'js/app.js',

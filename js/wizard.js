@@ -90,15 +90,27 @@ Marea.Wizard = (function () {
   R.conseguenze = function (f, ctx) {
     var c = f.conseguenze, dett = h('div');
     if (!c.dettagli || typeof c.dettagli !== 'object') c.dettagli = {};
+    c.scelte = c.scelte.filter(function (id) { return id !== 'sostanze'; });
+    if (!c.stati || typeof c.stati !== 'object') c.stati = {};      /* i fogli vecchi senza stato: tutte «sì» */
     function disegnaDettagli() {
       Marea.vuota(dett);
       c.scelte.forEach(function (id) {
-        dett.appendChild(UI.campo('Dettaglio su «' + B.etichetta(B.CONSEGUENZE, id) + '» (facoltativo)', null, c.dettagli[id] || '', function (v) { c.dettagli[id] = v; ctx.cambia(); }, { breve: true }));
+        var conf = c.stati[id] === 'confermare';
+        var tasto = h('button', { type: 'button', class: 'chip piccolo-chip', 'aria-pressed': conf ? 'true' : 'false' }, 'Da confermare');
+        tasto.addEventListener('click', function () {
+          var on = tasto.getAttribute('aria-pressed') !== 'true';
+          tasto.setAttribute('aria-pressed', on ? 'true' : 'false');
+          if (on) c.stati[id] = 'confermare'; else delete c.stati[id];
+          ctx.cambia();
+        });
+        dett.appendChild(h('div', { class: 'cardrow' }, h('p', { class: 'et' }, B.etichetta(B.CONSEGUENZE, id)),
+          UI.campo('Dettaglio (facoltativo)', null, c.dettagli[id] || '', function (v) { c.dettagli[id] = v; ctx.cambia(); }, { breve: true }),
+          tasto, h('p', { class: 'aiuto' }, 'Tocca «Da confermare» se non sei ancora sicura che succeda: lo ritrovi segnato nel foglio.')));
       });
     }
     disegnaDettagli();
     return h('div', null, h('p', { class: 'et' }, 'Cosa temo che succeda?'), UI.chips(B.CONSEGUENZE, c.scelte, function () { ctx.cambia(); disegnaDettagli(); }), dett,
-      UI.campo('Altro', null, c.altre, function (v) { c.altre = v; ctx.cambia(); }, { breve: true }),
+      UI.campo('Altro', null, c.altre, function (v) { c.altre = v; ctx.cambia(); }, { righe: 3 }),
       UI.nota('Scegliere una voce non vuol dire che succederà: serve a prepararmi.', 'dolce'));
   };
 
@@ -124,7 +136,7 @@ Marea.Wizard = (function () {
     if (!f.pensieri.length) box.appendChild(UI.nota('Prima scrivi almeno un pensiero nel passo «Il rimuginio». Puoi saltare questo passo.', 'dolce'));
     f.pensieri.forEach(function (p, i) {
       box.appendChild(h('div', { class: 'cardrow' },
-        h('p', { class: 'et' }, 'Il pensiero dice…'), h('p', { class: 'cita' }, p.testo ? '“' + p.testo + '”' : '(pensiero ' + (i + 1) + ' senza testo)'),
+        h('p', { class: 'et' }, 'Il pensiero dice…'), h('p', { class: 'cita' }, p.testo ? Marea.virg(p.testo) : '(pensiero ' + (i + 1) + ' senza testo)'),
         UI.campo('I fatti dicono…', null, p.fatti, function (v) { p.fatti = v; ctx.cambia(); })));
     });
     box.appendChild(UI.campo('I fatti che trovo io', 'Altri fatti che mi vengono in mente, anche senza un pensiero collegato.', f.fattiTrovati, function (v) { f.fattiTrovati = v; ctx.cambia(); }));
@@ -262,7 +274,24 @@ Marea.Wizard = (function () {
     box.appendChild(UI.campo('A breve termine', null, o.breve, function (v) { o.breve = v; ctx.cambia(); }));
     box.appendChild(UI.campo('A medio termine', null, o.medio, function (v) { o.medio = v; ctx.cambia(); }));
     box.appendChild(UI.campo('A lungo termine', null, o.lungo, function (v) { o.lungo = v; ctx.cambia(); }));
-    box.appendChild(UI.campo('Come controllo se ci sono riuscita o riuscito', null, o.controllo, function (v) { o.controllo = v; ctx.cambia(); }));
+    var oc = o.controllo;
+    box.appendChild(h('h3', null, 'Come controllo se ci sono riuscita'));
+    box.appendChild(h('p', { class: 'et' }, 'Breve termine: lista di controllo'));
+    var lista = h('div');
+    function disegnaLista() {
+      Marea.vuota(lista);
+      oc.breve.forEach(function (v, i) {
+        var cb = h('input', { type: 'checkbox', 'aria-label': 'Fatto' }); cb.checked = !!v.fatto;
+        cb.addEventListener('change', function () { v.fatto = cb.checked; ctx.cambia(); });
+        lista.appendChild(h('div', { class: 'cardrow' }, h('label', { class: 'piccolo' }, cb, ' Fatto'),
+          UI.campo('Voce ' + (i + 1), null, v.testo, function (x) { v.testo = x; ctx.cambia(); }, { breve: true }),
+          h('button', { type: 'button', class: 'btn btn-ghost piccolo', onclick: function () { oc.breve.splice(i, 1); ctx.cambia(); disegnaLista(); } }, 'Togli questa voce')));
+      });
+      lista.appendChild(h('button', { type: 'button', class: 'btn btn-ghost piccolo', onclick: function () { oc.breve.push({ testo: '', fatto: false }); ctx.cambia(); disegnaLista(); } }, 'Aggiungi una voce'));
+    }
+    disegnaLista(); box.appendChild(lista);
+    box.appendChild(UI.campo('Medio termine: come controllo', null, oc.medio, function (v) { oc.medio = v; ctx.cambia(); }, { righe: 3 }));
+    box.appendChild(UI.campo('Lungo termine: come controllo', null, oc.lungo, function (v) { oc.lungo = v; ctx.cambia(); }, { righe: 3 }));
     return box;
   };
 
@@ -321,7 +350,7 @@ Marea.Wizard = (function () {
   /* ---------- la serata in una pagina: modifica ---------- */
   function avvisoMale(s) {
     return h('div', { class: 'riquadro male' }, h('b', null, 'Se penso di farmi del male: '),
-      'metto lontano ciò che potrei usare, vado dove ci sono altre persone, chiamo il numero di emergenza' + (s && T(s.emergenza) ? ' (' + T(s.emergenza) + ')' : '') + '. Se l’impulso è farmi del male, non resto solo/a.');
+      'metto lontano ciò che potrei usare, vado dove ci sono altre persone, chiamo il numero di emergenza' + (s && T(s.emergenza) ? ' (' + T(s.emergenza) + ')' : '') + '. Se l’impulso è farmi del male, non resto sola.');
   }
   function serataEditor(f, ctx) {
     var s = Mo.assicuraSerata(f);

@@ -246,7 +246,7 @@
         btnPdf.onclick = function () { M.Pdf.condividi(blob, nome, function (t) { stato.textContent = t; }); };
       }, function (e) {
         btnPdf.disabled = false; btnPdf.textContent = 'Riprova';
-        stato.textContent = 'Non sono riuscito a preparare il PDF: ' + ((e && e.message) || 'errore sconosciuto') + ' Riprova.';
+        stato.textContent = 'Non sono riuscita a preparare il PDF: ' + ((e && e.message) || 'errore sconosciuto') + ' Riprova.';
         btnPdf.onclick = crea;
       });
     }
@@ -322,7 +322,7 @@
       if (!ok) return;
       if (!/^\d{4,10}$/.test(a[0].value) || a[0].value !== b2[0].value) { M.avviso('Il nuovo PIN non è valido (4-10 cifre) o è diverso nei due campi.'); return; }
       S.verifica(v0[0].value).then(function () { return S.cambiaPin(a[0].value); }).then(function () { M.avviso('PIN cambiato.'); }, function (e) {
-        M.avviso(e && e.message === 'pin' ? 'Il PIN attuale non è corretto.' : e && e.message === 'attesa' ? 'Troppi tentativi: riprova tra poco.' : 'Non sono riuscito a cambiare il PIN: i dati sono rimasti come prima.');
+        M.avviso(e && e.message === 'pin' ? 'Il PIN attuale non è corretto.' : e && e.message === 'attesa' ? 'Troppi tentativi: riprova tra poco.' : 'Non sono riuscita a cambiare il PIN: i dati sono rimasti come prima.');
       });
     });
   }

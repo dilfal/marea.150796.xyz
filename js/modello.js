@@ -11,7 +11,7 @@ Marea.Modello = (function () {
       situazione: '',
       emozioni: { scelte: [], altre: '', adesso: null, temo: null },
       corpo: { scelti: [], libero: '' },
-      conseguenze: { scelte: [], altre: '', dettagli: {} },
+      conseguenze: { scelte: [], altre: '', dettagli: {}, stati: {} },
       pensieri: [],
       fraseFatti: '', fattiTrovati: '', cosaDicono: '',
       giustificate: {},
@@ -19,7 +19,7 @@ Marea.Modello = (function () {
       confronto: B.CONFRONTO.map(function () { return ''; }),
       insieme: ['', '', ''],
       procontro: [],
-      obiettivi: { principali: [0, 1, 2].map(function () { return { testo: '', scadenza: '', passi: ['', '', ''] }; }), breve: '', medio: '', lungo: '', controllo: '' },
+      obiettivi: { principali: [0, 1, 2].map(function () { return { testo: '', scadenza: '', passi: ['', '', ''] }; }), breve: '', medio: '', lungo: '', controllo: { breve: [], medio: '', lungo: '' } },
       strategie: [],
       serata: null,
       revisione: { successo: '', funzionato: '', nonFunzionato: '', cambio: '', data: '' },
@@ -40,6 +40,12 @@ Marea.Modello = (function () {
     while (f.confronto.length < B.CONFRONTO.length) f.confronto.push('');
     while (f.insieme.length < 3) f.insieme.push('');
     if (typeof f.giustificate !== 'object') f.giustificate = {};
+    var oc = f.obiettivi.controllo;      /* i fogli vecchi avevano un solo testo: va nel campo Medio */
+    if (typeof oc === 'string') oc = f.obiettivi.controllo = { breve: [], medio: oc, lungo: '' };
+    if (!oc || typeof oc !== 'object') oc = f.obiettivi.controllo = { breve: [], medio: '', lungo: '' };
+    if (!Array.isArray(oc.breve)) oc.breve = [];
+    oc.breve = oc.breve.map(function (x) { return typeof x === 'string' ? { testo: x, fatto: false } : { testo: String((x && x.testo) || ''), fatto: !!(x && x.fatto) }; });
+    oc.medio = String(oc.medio || ''); oc.lungo = String(oc.lungo || '');
     return f;
   }
 
@@ -103,24 +109,24 @@ Marea.Modello = (function () {
     var f = vuoto('Esempio: cena di lavoro');
     f.data = Marea.iso(new Date(Date.now() + 5 * 86400000));
     f.attivita = { cosa: 'Cena di fine anno con il lavoro', con: 'colleghi e colleghe, alcuni li conosco poco', quando: 'venerdì sera, dalle 20 alle 23', luogo: 'un ristorante in centro' };
-    f.situazione = 'sentirmi lasciato da parte durante la cena e di sfogare la tensione con un messaggio pieno di accuse a un amico.';
+    f.situazione = 'sentirmi lasciata da parte durante la cena e di sfogare la tensione con un messaggio pieno di accuse a un’amica.';
     f.emozioni = { scelte: ['ansia', 'esclusione', 'imbarazzo', 'curiosita'], altre: '', adesso: 4, temo: 7 };
     f.corpo = { scelti: ['stomaco', 'respiro', 'telefono'], libero: 'spalle rigide' };
     f.conseguenze = { scelte: ['rimuginio', 'messaggi', 'isolamento'], altre: '' };
     f.pensieri = [
-      { id: Marea.uid(), testo: 'Nessuno mi parlerà.', emozioni: 'ansia, esclusione', trappole: ['catastrofe', 'lettura'], fatti: 'Questa settimana ho già parlato con due colleghi a pranzo e sono stato invitato: vuol dire che mi vogliono alla cena.' },
-      { id: Marea.uid(), testo: 'Tutte le volte mi sento fuori posto.', emozioni: 'imbarazzo, tristezza', trappole: ['generalizzazione', 'memoria'], fatti: 'Non sono “tutte” le volte: ci sono serate in cui sono stato bene. Le scrivo nelle “volte precise”.' },
-      { id: Marea.uid(), testo: 'Sono noioso, lo vedono tutti.', emozioni: 'vergogna', trappole: ['autogiudizio', 'lettura'], fatti: 'Non ho nessun fatto su cosa pensano gli altri. È un giudizio su di me, non un dato.' }
+      { id: Marea.uid(), testo: 'Nessuno mi parlerà.', emozioni: 'ansia, esclusione', trappole: ['catastrofe', 'lettura'], fatti: 'Questa settimana ho già parlato con due colleghi a pranzo e sono stata invitata: vuol dire che mi vogliono alla cena.' },
+      { id: Marea.uid(), testo: 'Tutte le volte mi sento fuori posto.', emozioni: 'imbarazzo, tristezza', trappole: ['generalizzazione', 'memoria'], fatti: 'Non sono “tutte” le volte: ci sono serate in cui sono stata bene. Le scrivo nelle “volte precise”.' },
+      { id: Marea.uid(), testo: 'Sono noiosa, lo vedono tutti.', emozioni: 'vergogna', trappole: ['autogiudizio', 'lettura'], fatti: 'Non ho nessun fatto su cosa pensano gli altri. È un giudizio su di me, non un dato.' }
     ];
-    f.fraseFatti = 'Mi hanno invitato: vuol dire che mi vogliono lì.';
+    f.fraseFatti = 'Mi hanno invitata: vuol dire che mi vogliono lì.';
     f.giustificate = {
       ansia: { esito: 'parte', perche: 'È normale un po’ di tensione prima di una serata con persone che conosco poco.' },
       esclusione: { esito: 'no', perche: 'I fatti non lo confermano: nessuno mi ha escluso. La paura però è vera per me.' },
       imbarazzo: { esito: 'si', perche: 'Con persone nuove è comprensibile: passa dopo i primi minuti.' }
     };
     f.volteA = [
-      { quando: 'Cena dell’anno scorso', cosa: 'Mi sono seduto in fondo al tavolo.', visto: 'Due persone parlavano tra loro.', pensato: '“Non mi vogliono qui.”' },
-      { quando: 'Festa di compleanno, in primavera', cosa: 'Sono rimasto in disparte per mezz’ora.', visto: 'Il gruppo rideva.', pensato: '“Mi hanno dimenticato.”' }
+      { quando: 'Cena dell’anno scorso', cosa: 'Mi sono seduta in fondo al tavolo.', visto: 'Due persone parlavano tra loro.', pensato: 'Non mi vogliono qui.' },
+      { quando: 'Festa di compleanno, in primavera', cosa: 'Sono rimasta in disparte per mezz’ora.', visto: 'Il gruppo rideva.', pensato: 'Mi hanno dimenticato.' }
     ];
     f.volteB = [
       { quando: 'Pranzo di settimana scorsa', cosa: 'Un collega mi ha chiesto di sedermi con loro.' },
@@ -128,14 +134,14 @@ Marea.Modello = (function () {
     ];
     f.confronto = [
       'Alla cena dell’anno scorso e a una festa in primavera.',
-      'Ero stanco e avevo dormito poco.',
-      'Ho scritto un messaggio secco a un amico e poi l’ho cancellato.',
+      'Ero stanca e avevo dormito poco.',
+      'Ho scritto un messaggio secco a un’amica e poi l’ho cancellato.',
       'Prima sollievo, poi vergogna.',
-      'L’amico ha risposto dopo un po’ e mi ha chiesto se andava tutto bene.',
+      'L’amica ha risposto dopo un po’ e mi ha chiesto se andava tutto bene.',
       'Uscire un momento a prendere aria.',
       'Questa volta ho un piano, e un posto dove andare.'
     ];
-    f.insieme = ['Una persona può invitarmi E parlare anche con altri.', 'Mi sento a disagio E posso restare al tavolo.', 'Ho avuto quel pensiero E non sono noioso.'];
+    f.insieme = ['Una persona può invitarmi E parlare anche con altri.', 'Mi sento a disagio E posso restare al tavolo.', 'Ho avuto quel pensiero E non sono noiosa.'];
     var q = nuovoProContro('quadrante');
     q.titolo = 'Scrivere subito un messaggio di accuse'; q.titoloB = 'Fermarmi e scrivere dopo, con calma';
     q.a.pro = [{ testo: 'scarico subito la tensione', emo: 'sollievo', punti: 5 }, { testo: 'faccio sapere come sto', emo: 'bisogno di essere capito', punti: 4 }];
@@ -156,7 +162,7 @@ Marea.Modello = (function () {
         { testo: 'Arrivare a fine serata senza messaggi di accuse', scadenza: 'venerdì', passi: ['controllo il numero ogni tanto', 'uso il mio posto con la scusa pronta', ''] }
       ],
       breve: 'Entro giovedì: accordi presi e carta pronta.', medio: 'Usare lo stesso piano alla prossima serata di gruppo.', lungo: 'Fidarmi dei fatti più che del pensiero “nessuno mi parla”.',
-      controllo: 'Segno ogni volta cosa ho usato e come è andata, da 0 a 10.'
+      controllo: { breve: [{ testo: 'Accordi presi', fatto: true }, { testo: 'Carta pronta', fatto: false }], medio: 'Segno ogni volta cosa ho usato e come è andata, da 0 a 10.', lungo: 'Quante volte ho detto la mia paura senza accuse?' }
     };
     ['cope-ahead', 'dear-man', 'segnale', 'carta', 'please', 'posto-scusa', 'termometro', 'fatti', 'qui-ora', 'stop', 'attesa', 'tip', 'scala', 'riparare'].forEach(function (id) { f.strategie.push(daBib(id)); });
     f.serata = generaSerata(f, null);
