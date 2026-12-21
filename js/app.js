@@ -1,13 +1,12 @@
-/* Marea – app: blocco con PIN, archivio dei fogli, compilazione guidata, serata in una pagina, revisione, PDF, backup, impostazioni.
+/* Marea – app: archivio dei fogli, compilazione guidata, serata in una pagina, revisione, PDF, backup, impostazioni.
    Regola fissa: il testo dell'utente entra solo con textContent (h()), mai con innerHTML. */
 (function () {
   var M = window.Marea, h = M.h, UI = M.UI, S = M.Store, Mo = M.Modello, B = M.Bib, W = M.Wizard;
   var T = function (s) { return (s || '').trim(); };
   var main = document.getElementById('app');
   var PAGINA_NEUTRA = 'https://www.ilmeteo.it/';
-  M.config = { bloccoMs: 2 * 60 * 1000, inattivoMs: 5 * 60 * 1000 };
-  var vista = { nome: 'blocco', id: null, passo: 0 };
-  var nascostoDa = 0, ricaricaAlBlocco = false;
+  var vista = { nome: 'avvio', id: null, passo: 0 };
+  var SCHERMI_INIZIO = ['avvio', 'migra', 'errore'];
 
   /* ---------- tema ---------- */
   function tema() { try { return localStorage.getItem('marea.tema') === 'giorno' ? 'giorno' : 'notte'; } catch (e) { return 'notte'; } }
@@ -21,74 +20,65 @@
   function scena(nome, id, passo) { vista = { nome: nome, id: id || null, passo: passo || 0, da: vista.nome }; disegna(); }
   function disegna() {
     M.vuota(main);
-    document.body.classList.toggle('bloccato', vista.nome === 'blocco' || vista.nome === 'setup');
-    document.getElementById('btnBlocca').hidden = !S.sbloccato();
-    var sfondoBlocco = (vista.nome === 'blocco' || vista.nome === 'setup') && M.Immagini.blocco;
+    var inizio = SCHERMI_INIZIO.indexOf(vista.nome) >= 0;
+    document.body.classList.toggle('bloccato', inizio);
+    var sfondoBlocco = inizio && M.Immagini.blocco;
     document.body.style.backgroundImage = sfondoBlocco ? 'linear-gradient(rgba(12,11,20,.55), rgba(12,11,20,.82)), url(' + M.Immagini.blocco + ')' : '';
     var f = vista.id ? S.foglio(vista.id) : null;
-    if (vista.nome !== 'blocco' && vista.nome !== 'setup' && !S.sbloccato()) { vista = { nome: 'blocco' }; }
+    if (SCHERMI_INIZIO.indexOf(vista.nome) < 0 && !S.sbloccato()) { vista = { nome: 'avvio' }; }
     if (vista.id && !f && ['foglio', 'compila', 'serata', 'revisione'].indexOf(vista.nome) >= 0) vista = { nome: 'archivio' };
-    ({ blocco: vBlocco, setup: vSetup, archivio: vArchivio, foglio: vFoglio, compila: vCompila, serata: vSerata, revisione: vRevisione, impostazioni: vImpostazioni })[vista.nome](f);
+    ({ avvio: vAvvio, migra: vMigra, errore: vErrore, archivio: vArchivio, foglio: vFoglio, compila: vCompila, serata: vSerata, revisione: vRevisione, impostazioni: vImpostazioni })[vista.nome](f);
     window.scrollTo(0, 0);
     var t = main.querySelector('h1'); if (t) { t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: true }); }
   }
 
-  /* ----- blocco e primo avvio ----- */
+  /* ----- avvio: nessun PIN. Solo la migrazione dal vecchio formato chiede il PIN, una volta ----- */
   function campoPin(id, etichetta) {
     return h('div', { class: 'campo' }, h('label', { class: 'et', for: id }, etichetta),
       h('input', { type: 'password', id: id, class: 'pin', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '10', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }));
   }
   function soloCifre(el) { el.addEventListener('input', function () { el.value = el.value.replace(/\D/g, '').slice(0, 10); }); }
 
-  function vBlocco() {
-    if (!S.configurato()) { vista = { nome: 'setup' }; return vSetup(); }
-    var err = h('p', { class: 'errore', role: 'alert' }), btn = h('button', { type: 'submit', class: 'btn btn-block' }, 'Sblocca');
+  function vAvvio() {
+    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Marea'), h('p', { class: 'lede', role: 'status' }, 'Apro i tuoi fogli…')));
+  }
+  function iniziaApp() {
+    vista = { nome: 'avvio' }; disegna();
+    return S.avvia().then(function (r) { if (r === 'migra') scena('migra'); else scena('archivio'); }, function (e) { vista = { nome: 'errore', id: null, passo: 0, codice: e && e.message }; disegna(); });
+  }
+  function vErrore() {
+    var c = vista.codice, azioni = [];
+    var testo = c === 'chiave' ? 'I tuoi fogli ci sono ancora, ma la chiave che li apre non c’è più su questo dispositivo (il browser l’ha cancellata). Senza quella chiave non si possono leggere. Se hai un backup, puoi ricominciare da zero e importarlo.'
+      : c === 'scrittura' ? 'Non riesco a scrivere sul dispositivo: la memoria potrebbe essere piena. Libera spazio e riprova. Non salvo nulla in chiaro.'
+      : c === 'formato' ? 'I dati salvati su questo dispositivo non sono leggibili.'
+      : 'Questo browser non mi lascia custodire la chiave di cifratura sul dispositivo (succede, per esempio, nella navigazione privata). Per sicurezza non salvo niente in chiaro: apri Marea in una finestra normale.';
+    azioni.push(h('button', { type: 'button', class: 'btn', id: 'btnRiprova', onclick: iniziaApp }, 'Riprova'));
+    if (c === 'chiave' || c === 'formato') azioni.push(h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnRicomincia', onclick: ricomincia }, 'Ricomincia da zero'));
+    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Non riesco ad aprire Marea'), h('div', { class: 'riquadro avviso', role: 'alert' }, testo), h('div', { class: 'riga-pulsanti' }, azioni)));
+  }
+  function ricomincia() {
+    UI.conferma('Ricominciare da zero?', 'I fogli che non si riescono a leggere vengono cancellati da questo dispositivo. Non si può annullare.', 'Cancella e ricomincia', true).then(function (ok) {
+      if (ok) S.cancellaTutto().then(iniziaApp);
+    });
+  }
+  function vMigra() {
+    var err = h('p', { class: 'errore', role: 'alert' }), btn = h('button', { type: 'submit', class: 'btn btn-block' }, 'Continua');
     var pin = campoPin('pin', 'PIN'), inp = pin.querySelector('input');
     soloCifre(inp);
-    var attesaTimer = null;
-    function attesa() {
-      var s = S.attesaRimasta();
-      if (s > 0) {
-        err.textContent = 'Troppi tentativi. Riprova tra ' + (s > 90 ? Math.ceil(s / 60) + ' minuti' : s + ' secondi') + '.'; btn.disabled = true;
-        clearTimeout(attesaTimer); attesaTimer = setTimeout(attesa, 1000);
-      } else { btn.disabled = false; if (/Troppi/.test(err.textContent)) err.textContent = ''; }
-    }
     var form = h('form', { class: 'blocco-form', autocomplete: 'off' }, pin, btn, err);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (S.attesaRimasta() > 0) return;
       var v = inp.value; if (v.length < 4) { err.textContent = 'Il PIN ha da 4 a 10 cifre.'; return; }
-      btn.disabled = true; btn.textContent = 'Sblocco…'; err.textContent = '';
-      S.sblocca(v).then(function () { riarmaInattivita(); scena('archivio'); }, function (er) {
-        btn.textContent = 'Sblocca'; inp.value = '';
-        if (er && er.message === 'pin') err.textContent = 'PIN non corretto.';
-        attesa(); btn.disabled = S.attesaRimasta() > 0; inp.focus();
+      btn.disabled = true; btn.textContent = 'Un attimo…'; err.textContent = '';
+      S.migra(v).then(function () { scena('archivio'); }, function (er) {
+        btn.disabled = false; btn.textContent = 'Continua'; inp.value = '';
+        err.textContent = er && er.message === 'pin' ? 'PIN non corretto. Riprova: i tuoi fogli sono al sicuro.' : 'Non riesco a salvare su questo dispositivo: i tuoi fogli sono rimasti come prima. Riprova.';
+        inp.focus();
       });
     });
-    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Marea'), h('p', { class: 'lede' }, 'Inserisci il tuo PIN.'), form));
-    attesa();
-    if (S.attesaRimasta() <= 0) inp.focus();
-  }
-
-  function vSetup() {
-    var err = h('p', { class: 'errore', role: 'alert' });
-    var a = campoPin('pin1', 'Scegli un PIN (da 4 a 10 cifre: più è lungo, meglio protegge)'), b2 = campoPin('pin2', 'Ripeti il PIN');
-    soloCifre(a.querySelector('input')); soloCifre(b2.querySelector('input'));
-    var btn = h('button', { type: 'submit', class: 'btn btn-block' }, 'Crea il PIN e comincia');
-    var form = h('form', { autocomplete: 'off' }, a, b2, btn, err);
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var p1 = a.querySelector('input').value, p2 = b2.querySelector('input').value;
-      if (!/^\d{4,10}$/.test(p1)) { err.textContent = 'Il PIN deve avere da 4 a 10 cifre.'; return; }
-      if (p1 !== p2) { err.textContent = 'I due PIN non coincidono.'; return; }
-      btn.disabled = true; btn.textContent = 'Preparo la cassaforte…';
-      S.crea(p1).then(function () { riarmaInattivita(); scena('archivio'); }, function () { btn.disabled = false; btn.textContent = 'Crea il PIN e comincia'; err.textContent = 'Non riesco a salvare su questo dispositivo.'; });
-    });
-    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Benvenuto in Marea'),
-      h('p', { class: 'lede' }, 'Qui prepari con calma le situazioni difficili, una domanda alla volta. Tutto resta solo su questo telefono, cifrato con un PIN.'),
-      h('div', { class: 'riquadro avviso' }, h('b', null, 'Se dimentichi il PIN, i dati non si possono recuperare. '),
-        'Nessuno può aprirli senza, nemmeno io. Per sicurezza, ogni tanto fai un backup cifrato (Impostazioni → Esporta): lo potrai importare di nuovo.'),
-      form));
+    main.appendChild(h('section', { class: 'schermo-blocco' }, h('h1', null, 'Marea'),
+      h('p', { class: 'lede' }, 'Inserisci un’ultima volta il PIN: da ora Marea si apre senza.'), form));
+    inp.focus();
   }
 
   /* ----- archivio ----- */
@@ -255,21 +245,24 @@
   }
 
   /* ----- backup ----- */
-  function chiediPassword(titolo, testo, conferma) {
-    var p1 = h('input', { type: 'password', id: 'bkp1', autocomplete: 'off', 'aria-label': 'Password del backup' });
-    var p2 = conferma ? h('input', { type: 'password', id: 'bkp2', autocomplete: 'off', 'aria-label': 'Ripeti la password' }) : null;
+  function chiediPassword(titolo, testo, conferma) {   /* conferma = esportazione: 4-10 cifre, due volte; importazione: la password del file, com'è */
+    var num = conferma ? { inputmode: 'numeric', maxlength: '10' } : {};
+    var p1 = h('input', Object.assign({ type: 'password', id: 'bkp1', autocomplete: 'off', 'aria-label': 'Password del backup' }, num));
+    var p2 = conferma ? h('input', Object.assign({ type: 'password', id: 'bkp2', autocomplete: 'off', 'aria-label': 'Ripeti la password' }, num)) : null;
+    if (conferma) { soloCifre(p1); soloCifre(p2); }
     var corpo = h('div', null, h('p', null, testo), h('div', { class: 'campo' }, h('label', { class: 'et', for: 'bkp1' }, 'Password'), p1),
       p2 ? h('div', { class: 'campo' }, h('label', { class: 'et', for: 'bkp2' }, 'Ripeti la password'), p2) : null);
     return UI.dialogo(titolo, corpo, [{ testo: 'Annulla', valore: null, classe: 'btn-ghost' }, { testo: 'Continua', valore: 'ok' }]).then(function (v) {
       if (v !== 'ok') return null;
       if (!p1.value) { M.avviso('Serve una password.'); return null; }
+      if (conferma && !/^\d{4,10}$/.test(p1.value)) { M.avviso('La password del file deve avere da 4 a 10 cifre.'); return null; }
       if (p2 && p1.value !== p2.value) { M.avviso('Le due password non coincidono.'); return null; }
       return p1.value;
     });
   }
   function esportaBackup() {
     if (!S.fogli().length) { M.avviso('Non c’è ancora nessun foglio da salvare.'); return; }
-    chiediPassword('Esporta un backup', 'Scegli una password per il file. Senza questa password il file non si può aprire, e io non la posso recuperare.', true).then(function (pw) {
+    chiediPassword('Esporta un backup', 'Scegli una password di 4-10 cifre per il file: serve per riaprirlo quando lo importi, e non si può recuperare.', true).then(function (pw) {
       if (!pw) return;
       return S.esporta(pw).then(function (o) {
         var testo = JSON.stringify(o), nome = 'backup-marea-' + M.iso() + '.json';
@@ -309,43 +302,26 @@
       h('h1', null, 'Impostazioni'),
       h('h3', null, 'Tema'), seg,
       h('h3', null, 'Sicurezza'),
-      h('p', null, 'L’app si blocca da sola dopo 2 minuti in background. Il tasto ✕ in alto esce subito, cancella la chiave dalla memoria e apre una pagina neutra.'),
+      h('p', null, 'I fogli restano cifrati su questo telefono. Il tasto ✕ in alto toglie tutto dallo schermo e apre una pagina neutra. Per portare i fogli altrove usa «Esporta un backup»: il file è protetto da una password.'),
       h('div', { class: 'riga-pulsanti' },
-        h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnCambiaPin', onclick: cambiaPin }, 'Cambia il PIN'),
         h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnCancella', onclick: cancellaTutto }, 'Cancella tutti i dati')),
       h('p', { class: 'piccolo' }, 'Marea versione ' + M.versione + '. Nessuna rete, nessuna notifica: tutto resta su questo telefono.')));
   }
-  function cambiaPin() {
-    function pinCampo(id, et) { var el = h('input', { type: 'password', id: id, inputmode: 'numeric', maxlength: '10', autocomplete: 'off' }); soloCifre(el); return [el, h('div', { class: 'campo' }, h('label', { class: 'et', for: id }, et), el)]; }
-    var v0 = pinCampo('np0', 'PIN attuale'), a = pinCampo('np1', 'Nuovo PIN (4-10 cifre)'), b2 = pinCampo('np2', 'Ripeti il nuovo PIN');
-    UI.dialogo('Cambia il PIN', h('div', null, v0[1], a[1], b2[1]), [{ testo: 'Annulla', valore: false, classe: 'btn-ghost' }, { testo: 'Cambia', valore: true }]).then(function (ok) {
-      if (!ok) return;
-      if (!/^\d{4,10}$/.test(a[0].value) || a[0].value !== b2[0].value) { M.avviso('Il nuovo PIN non è valido (4-10 cifre) o è diverso nei due campi.'); return; }
-      S.verifica(v0[0].value).then(function () { return S.cambiaPin(a[0].value); }).then(function () { M.avviso('PIN cambiato.'); }, function (e) {
-        M.avviso(e && e.message === 'pin' ? 'Il PIN attuale non è corretto.' : e && e.message === 'attesa' ? 'Troppi tentativi: riprova tra poco.' : 'Non sono riuscita a cambiare il PIN: i dati sono rimasti come prima.');
-      });
-    });
-  }
   function cancellaTutto() {
-    UI.conferma('Cancellare tutto?', 'Fogli, PIN e impostazioni spariscono da questo telefono. Non si può annullare.', 'Cancella tutto', true).then(function (ok) {
-      if (ok) { S.cancellaTutto(); scena('setup'); }
+    UI.conferma('Cancellare tutto?', 'Fogli e impostazioni spariscono da questo telefono. Non si può annullare.', 'Cancella tutto', true).then(function (ok) {
+      if (ok) S.cancellaTutto().then(iniziaApp);
     });
   }
 
-  /* ---------- blocco e uscita rapida ---------- */
+  /* ---------- uscita rapida ---------- */
   function ripulisci() {
     [].forEach.call(document.querySelectorAll('.sfondo, #pdfBox'), function (e) { e.remove(); });
     M.Pdf.pulisciStampa(); window.__ultimoPdf = null; window.__ultimoBackup = null;
   }
-  function blocca() {
-    S.blocca(); ripulisci();
-    if (ricaricaAlBlocco) { location.reload(); return; }
-    vista = { nome: 'blocco' }; disegna();
-  }
   function uscitaRapida() {
     /* si salva (al massimo ~300 ms di attesa), ma la schermata si svuota subito */
     var salvato = S.sbloccato() ? S.salvaSubito() : Promise.resolve();
-    S.blocca(); ripulisci(); M.vuota(main); copri(true);
+    S.scarica(); ripulisci(); M.vuota(main); copri(true);
     document.title = 'Meteo';
     var fatto = false;
     function vai() { if (fatto) return; fatto = true; location.replace(PAGINA_NEUTRA); }
@@ -358,36 +334,23 @@
     if (si) { c.style.backgroundImage = M.Immagini.blocco ? 'linear-gradient(rgba(12,11,20,.55), rgba(12,11,20,.82)), url(' + M.Immagini.blocco + ')' : ''; c.hidden = false; }
     else c.hidden = true;
   }
-  /* blocco per inattività in primo piano */
-  var timerInattivo = null;
-  function riarmaInattivita() {
-    clearTimeout(timerInattivo);
-    if (!S.sbloccato()) return;
-    timerInattivo = setTimeout(function () { if (S.sbloccato()) blocca(); }, M.config.inattivoMs);
-  }
-  ['pointerdown', 'keydown', 'input', 'scroll', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, riarmaInattivita, { passive: true, capture: true }); });
-  document.getElementById('btnBlocca').addEventListener('click', blocca);
   document.getElementById('btnEsci').addEventListener('click', uscitaRapida);
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { nascostoDa = Date.now(); if (S.sbloccato()) S.salvaSubito(); copri(true); return; }
+    if (document.hidden) { if (S.sbloccato()) S.salvaSubito(); copri(true); return; }
     copri(false);
-    if (S.sbloccato() && nascostoDa && Date.now() - nascostoDa >= M.config.bloccoMs) blocca();
-    else riarmaInattivita();
   });
   window.addEventListener('blur', function () { copri(true); });
   window.addEventListener('focus', function () { if (!document.hidden) copri(false); });
   window.addEventListener('pagehide', function () { copri(true); });
-  window.addEventListener('pageshow', function (e) { document.title = 'Marea'; copri(false); if (e.persisted) { S.blocca(); ripulisci(); vista = { nome: 'blocco' }; disegna(); } });
+  window.addEventListener('pageshow', function (e) { document.title = 'Marea'; copri(false); if (e.persisted) { S.scarica(); ripulisci(); iniziaApp(); } });
   window.addEventListener('pagehide', function () { if (S.sbloccato()) S.salvaSubito(); });
 
   /* ---------- avvio ---------- */
   applicaTema(tema());
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').then(function (reg) {
-      reg.addEventListener('updatefound', function () { if (navigator.serviceWorker.controller) ricaricaAlBlocco = true; });
-    }).catch(function () { /* senza service worker l'app funziona lo stesso */ });
+    navigator.serviceWorker.register('sw.js').catch(function () { /* senza service worker l'app funziona lo stesso */ });
   }
   S.errore = function () { M.avviso('Non riesco a salvare: la memoria del telefono potrebbe essere piena.'); };
-  disegna();
-  window.Marea.debug = { stato: function () { return vista; }, blocca: blocca };
+  iniziaApp();
+  window.Marea.debug = { stato: function () { return vista; } };
 })();

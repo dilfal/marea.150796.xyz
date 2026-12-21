@@ -1,4 +1,4 @@
-/* Marea – cifratura: PBKDF2 (SHA-256) per ricavare la chiave, AES-GCM (IV nuovo a ogni cifratura). Nessuna libreria esterna. */
+/* Marea – cifratura: chiave del dispositivo (AES-GCM non estraibile) e PBKDF2 (SHA-256) per i backup e per il vecchio PIN, AES-GCM (IV nuovo a ogni cifratura). Nessuna libreria esterna. */
 window.Marea = window.Marea || {};
 Marea.Crypto = (function () {
   var ITER = 400000;           /* iterazioni di PBKDF2 (il minimo richiesto è 200.000) */
@@ -23,6 +23,8 @@ Marea.Crypto = (function () {
         base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     });
   }
+  /* chiave del dispositivo: casuale e NON estraibile (non si può né leggere né esportare, solo usare) */
+  function generaChiave() { return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
   function cifra(key, testo) {
     var iv = casuali(12);
     return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(testo)).then(function (ct) {
@@ -32,5 +34,5 @@ Marea.Crypto = (function () {
   function decifra(key, iv, ct) {
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(ct)).then(function (pt) { return dec.decode(pt); });
   }
-  return { ITER: ITER, b64: b64, unb64: unb64, casuali: casuali, chiave: chiave, cifra: cifra, decifra: decifra };
+  return { ITER: ITER, b64: b64, unb64: unb64, casuali: casuali, chiave: chiave, generaChiave: generaChiave, cifra: cifra, decifra: decifra };
 })();

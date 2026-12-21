@@ -1,16 +1,98 @@
-/* Marea – archivio cifrato. In localStorage: marea.meta (salt, parametri, versione: in chiaro), marea.dati (blob AES-GCM),
-   marea.tent (tentativi di PIN) e marea.tema (notte o giorno). Tutto il resto sta solo nel blob. */
+/* Marea – archivio cifrato sul dispositivo. Niente PIN all'apertura: una chiave AES-GCM 256 NON estraibile (WebCrypto) sta in IndexedDB
+   (database «marea», una sola voce) e cifra il blob che sta in localStorage (marea.dati2). Le due cose insieme servono per leggere i dati.
+   Se IndexedDB non c'è, l'app si ferma con un errore: non si salva mai in chiaro.
+   Formato vecchio (fino alla 1.3): marea.meta + marea.dati cifrati col PIN. Si migra una volta sola chiedendo il PIN (migra()).
+   In localStorage restano anche marea.tema (notte o giorno). Tutto il resto sta solo nel blob. */
 window.Marea = window.Marea || {};
 Marea.Store = (function () {
   var C = Marea.Crypto;
-  var K_META = 'marea.meta', K_DATI = 'marea.dati', K_TENT = 'marea.tent';
-  var chiave = null, stato = null, timer = null, sporco = false, coda = Promise.resolve();
+  var K_META = 'marea.meta', K_DATI = 'marea.dati', K_TENT = 'marea.tent', K_DATI2 = 'marea.dati2';
+  var DB = 'marea', OGG = 'chiavi', VOCE = 'k';
+  var chiave = null, stato = null, timer = null, sporco = false, coda = Promise.resolve(), chiaveNuova = null;
 
   function leggi(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function scrivi(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   function vuoto() { return { v: 1, fogli: [], opzioni: {} }; }
+  function errore(codice) { return new Error(codice); }
 
-  function configurato() { var m = leggi(K_META); return !!(m && m.salt && leggi(K_DATI)); }
+  /* ---- la chiave del dispositivo in IndexedDB ---- */
+  function apriDb() {
+    return new Promise(function (ok, ko) {
+      if (!window.indexedDB) { ko(errore('idb')); return; }
+      var r;
+      try { r = indexedDB.open(DB, 1); } catch (e) { ko(errore('idb')); return; }
+      r.onupgradeneeded = function () { r.result.createObjectStore(OGG); };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = r.onblocked = function () { ko(errore('idb')); };
+    });
+  }
+  function conDb(fn) {
+    return apriDb().then(function (db) {
+      return new Promise(function (ok, ko) {
+        var tx, ris;
+        try { tx = db.transaction(OGG, 'readwrite'); ris = fn(tx.objectStore(OGG)); } catch (e) { db.close(); ko(errore('idb')); return; }
+        tx.oncomplete = function () { db.close(); ok(ris.result); };
+        tx.onerror = tx.onabort = function () { db.close(); ko(errore('idb')); };
+      });
+    });
+  }
+  function leggiChiave() { return conDb(function (st) { return st.get(VOCE); }); }
+  function salvaChiave(k) { return conDb(function (st) { return st.put(k, VOCE); }); }
+  /* nuova chiave non estraibile; si salva e si rilegge per essere sicuri che il browser la tenga davvero */
+  function creaChiave() {
+    return C.generaChiave().then(function (k) {
+      return salvaChiave(k).then(leggiChiave).then(function (l) { if (!l) throw errore('idb'); return l; });
+    }, function () { throw errore('idb'); });
+  }
+  function scriviBlob(k, json) {
+    return C.cifra(k, json).then(function (b) {
+      try { scrivi(K_DATI2, { v: 2, iv: b.iv, ct: b.ct }); } catch (e) { throw errore('scrittura'); }
+    });
+  }
+  function leggiBlob(k) {
+    var d = leggi(K_DATI2);
+    if (!d || !d.iv || !d.ct) return Promise.reject(errore('manca'));
+    return C.decifra(k, d.iv, d.ct).then(function (t) { return t; });
+  }
+  function dimenticaVecchio() { [K_META, K_DATI, K_TENT].forEach(function (k) { localStorage.removeItem(k); }); }
+  function haVecchio() { var m = leggi(K_META), d = leggi(K_DATI); return !!(m && m.salt && d && d.ct); }
+
+  /* all'avvio: 'pronto' (dati aperti), 'migra' (c'è il formato vecchio: serve migra(pin)); errori: 'idb', 'chiave', 'scrittura', 'formato' */
+  function avvia() {
+    chiave = null; stato = null; chiaveNuova = null;
+    return leggiChiave().then(function (k) {
+      var d2 = leggi(K_DATI2);
+      if (d2) {
+        if (!k) throw errore('chiave');
+        return leggiBlob(k).then(function (t) {
+          var s = JSON.parse(t);
+          if (!s || !Array.isArray(s.fogli)) throw errore('formato');
+          chiave = k; stato = s; dimenticaVecchio();
+          return 'pronto';
+        }, function (e) { throw e && e.message === 'formato' ? e : errore('chiave'); });
+      }
+      return (k ? Promise.resolve(k) : creaChiave()).then(function (kk) {
+        if (haVecchio()) { chiaveNuova = kk; return 'migra'; }
+        var s = vuoto();
+        return scriviBlob(kk, JSON.stringify(s)).then(function () { chiave = kk; stato = s; return 'pronto'; });
+      });
+    });
+  }
+  /* migrazione: PIN giusto -> si ricifra con la chiave del dispositivo; i dati vecchi spariscono solo dopo che la scrittura nuova è stata riletta */
+  function migra(pin) {
+    var m = leggi(K_META), d = leggi(K_DATI);
+    if (!m || !d || !chiaveNuova) return Promise.reject(errore('manca'));
+    return C.chiave(pin, C.unb64(m.salt), m.iter).then(function (k) { return C.decifra(k, d.iv, d.ct); }).then(null, function () { throw errore('pin'); }).then(function (testo) {
+      var s = JSON.parse(testo);
+      if (!s || !Array.isArray(s.fogli)) throw errore('formato');
+      var json = JSON.stringify(s);
+      return scriviBlob(chiaveNuova, json).then(function () { return leggiBlob(chiaveNuova); }).then(function (r) {
+        if (r !== json) { localStorage.removeItem(K_DATI2); throw errore('scrittura'); }
+        chiave = chiaveNuova; stato = s; chiaveNuova = null; dimenticaVecchio();
+        return s;
+      });
+    });
+  }
   function sbloccato() { return !!(chiave && stato); }
 
   /* scrive il blob: JSON e chiave si catturano subito, così si può azzerare lo stato senza perdere il salvataggio */
@@ -19,93 +101,28 @@ Marea.Store = (function () {
     if (!chiave || !stato) return coda;
     var kc = chiave, json = JSON.stringify(stato);
     sporco = false;
-    coda = coda.then(function () {
-      var k = chiave || kc;      /* la chiave si legge quando tocca a questo salvataggio: un cambio PIN in coda prima di lui ha già messo quella nuova */
-      return C.cifra(k, json).then(function (b) { scrivi(K_DATI, { v: 1, iv: b.iv, ct: b.ct }); });
-    }).catch(function () { sporco = true; if (Marea.Store && typeof Marea.Store.errore === 'function') Marea.Store.errore(); });
+    coda = coda.then(function () { return scriviBlob(kc, json); })
+      .catch(function () { sporco = true; if (Marea.Store && typeof Marea.Store.errore === 'function') Marea.Store.errore(); });
     return coda;
   }
   function salva() { sporco = true; clearTimeout(timer); timer = setTimeout(salvaSubito, 500); }
-
-  function crea(pin) {
-    var salt = C.casuali(16);
-    return C.chiave(pin, salt, C.ITER).then(function (k) {
-      chiave = k; stato = vuoto();
-      scrivi(K_META, { v: 1, kdf: 'PBKDF2-SHA256', iter: C.ITER, salt: C.b64(salt), cifrario: 'AES-GCM-256' });
-      localStorage.removeItem(K_TENT);
-      return salvaSubito();
-    });
-  }
-
-  /* attesa dopo i tentativi sbagliati: 3 liberi, poi 5 s, 10 s, 20 s… fino a 15 minuti */
-  function attesaRimasta() {
-    var t = leggi(K_TENT);
-    if (!t || !t.fino) return 0;
-    return Math.max(0, Math.ceil((t.fino - Date.now()) / 1000));
-  }
-  function sbagliato() {
-    var t = leggi(K_TENT) || { n: 0 };
-    t.n = (t.n || 0) + 1;
-    t.fino = t.n > 3 ? Date.now() + Math.min(900, 5 * Math.pow(2, t.n - 4)) * 1000 : 0;
-    scrivi(K_TENT, t);
-  }
-  function sblocca(pin) {
-    var m = leggi(K_META), d = leggi(K_DATI);
-    if (!m || !d) return Promise.reject(new Error('manca'));
-    if (attesaRimasta() > 0) return Promise.reject(new Error('attesa'));
-    return C.chiave(pin, C.unb64(m.salt), m.iter).then(function (k) {
-      return C.decifra(k, d.iv, d.ct).then(function (testo) {
-        var s = JSON.parse(testo);
-        if (!s || !Array.isArray(s.fogli)) throw new Error('formato');
-        chiave = k; stato = s; localStorage.removeItem(K_TENT);
-        return s;
-      });
-    }).catch(function (e) {
-      if (e && e.message === 'attesa') throw e;
-      sbagliato(); throw new Error('pin');
-    });
-  }
-  function blocca() {
+  /* toglie i dati dalla memoria (uscita rapida, ritorno dalla cache del browser); prima salva se serve */
+  function scarica() {
     if (sporco && chiave && stato) salvaSubito();
     chiave = null; stato = null; sporco = false;
   }
-  /* il PIN attuale è giusto? (senza toccare lo stato in memoria) */
-  function verifica(pin) {
-    var m = leggi(K_META), d = leggi(K_DATI);
-    if (!m || !d) return Promise.reject(new Error('manca'));
-    if (attesaRimasta() > 0) return Promise.reject(new Error('attesa'));
-    return C.chiave(pin, C.unb64(m.salt), m.iter).then(function (k) { return C.decifra(k, d.iv, d.ct); }).then(function () { localStorage.removeItem(K_TENT); return true; },
-      function () { sbagliato(); throw new Error('pin'); });
-  }
-  /* cambio PIN atomico: prima si cifra il blob con la chiave nuova, poi si scrivono dati e meta di fila; se la scrittura fallisce si ripristina il vecchio */
-  function cambiaPin(nuovo) {
-    if (!chiave || !stato) return Promise.reject(new Error('bloccato'));
-    var task = coda.then(function () {
-      if (!chiave || !stato) throw new Error('bloccato');
-      var salt = C.casuali(16);
-      return C.chiave(nuovo, salt, C.ITER).then(function (k) {
-        return C.cifra(k, JSON.stringify(stato)).then(function (b) {
-          var vecchiaMeta = localStorage.getItem(K_META), vecchiDati = localStorage.getItem(K_DATI);
-          try {
-            scrivi(K_DATI, { v: 1, iv: b.iv, ct: b.ct });
-            scrivi(K_META, { v: 1, kdf: 'PBKDF2-SHA256', iter: C.ITER, salt: C.b64(salt), cifrario: 'AES-GCM-256' });
-          } catch (e) {
-            try { localStorage.setItem(K_DATI, vecchiDati); localStorage.setItem(K_META, vecchiaMeta); } catch (e2) { /* niente */ }
-            throw new Error('scrittura');
-          }
-          chiave = k; sporco = false;
-        });
-      });
-    });
-    coda = task.catch(function () { /* l'errore va a chi ha chiamato */ });
-    return task;
-  }
   function cancellaTutto() {
-    chiave = null; stato = null; clearTimeout(timer);
-    [K_META, K_DATI, K_TENT, 'marea.tema'].forEach(function (k) { localStorage.removeItem(k); });
+    chiave = null; stato = null; chiaveNuova = null; clearTimeout(timer);
+    [K_META, K_DATI, K_DATI2, K_TENT, 'marea.tema'].forEach(function (k) { localStorage.removeItem(k); });
+    return new Promise(function (ok) {
+      if (!window.indexedDB) { ok(); return; }
+      var r;
+      try { r = indexedDB.deleteDatabase(DB); } catch (e) { ok(); return; }
+      r.onsuccess = r.onerror = r.onblocked = function () { ok(); };
+    });
   }
 
-  /* ---- fogli ---- */
+/* ---- fogli ---- */
   function fogli() { return stato ? stato.fogli : []; }
   function foglio(id) { return fogli().filter(function (f) { return f.id === id; })[0] || null; }
   function aggiungi(f) { stato.fogli.unshift(f); salva(); return f; }
@@ -147,7 +164,7 @@ Marea.Store = (function () {
     return n;
   }
 
-  return { configurato: configurato, sbloccato: sbloccato, crea: crea, sblocca: sblocca, blocca: blocca, cambiaPin: cambiaPin, verifica: verifica,
-    cancellaTutto: cancellaTutto, salva: salva, salvaSubito: salvaSubito, attesaRimasta: attesaRimasta,
+  return { avvia: avvia, migra: migra, sbloccato: sbloccato, scarica: scarica,
+    cancellaTutto: cancellaTutto, salva: salva, salvaSubito: salvaSubito,
     fogli: fogli, foglio: foglio, aggiungi: aggiungi, elimina: elimina, opzioni: opzioni, esporta: esporta, leggiBackup: leggiBackup, importa: importa };
 })();
