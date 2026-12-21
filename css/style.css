@@ -200,3 +200,36 @@ table.legenda td { padding: 2.5mm 4mm; vertical-align: top; font-size: 10pt; }
 
 #copertura { position: fixed; inset: 0; z-index: 999; background: #0e0d16 center / cover no-repeat; }
 .piccolo-chip { min-height: 44px; font-size: .92rem; margin-top: 4px; }
+
+/* ---------- lettura (sola lettura, comoda di sera su iPhone) ---------- */
+.carta-lettura { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 14px; margin: 0 0 14px; overflow-wrap: anywhere; }
+.carta-lettura h3 { margin: 0 0 4px; }
+.lettura { --lt-k: 1; font-size: calc(1.1rem * var(--lt-k)); line-height: 1.6; max-width: 38em; margin: 0 auto; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.lettura h1 { font-size: calc(1.5rem * var(--lt-k)); }
+.lettura h2 { font-size: calc(1.25rem * var(--lt-k)); }
+.lettura h3 { font-size: calc(1.1rem * var(--lt-k)); }
+.lt-p, .lt-sott, .lt-evid, .lt-cella, .lt-elenco li, .lt-chiama { white-space: pre-line; }
+.lt-p { margin: 0 0 .9em; }
+.lt-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
+.lt-barra .piccolo { flex: 1; min-width: 8em; }
+.lt-btn { min-width: 52px; padding: 8px 12px; }
+.lt-scheda { background: var(--card2); border: 3px solid var(--accent); border-radius: var(--radius); padding: 14px 14px 6px; margin: 12px 0 20px; font-size: 1.15em; }
+.lt-scheda h2 { margin-top: 0; color: var(--accent); }
+.lt-evid { background: var(--card2); border-left: 5px solid var(--accent); border-radius: 10px; padding: 12px 14px; margin: 0 0 .9em; font-weight: 600; }
+.lt-elenco { margin: 0 0 .9em; padding-left: 1.3em; } .lt-elenco li { margin: .3em 0; }
+.lt-tab { margin: 0 0 .9em; }
+.lt-riga { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
+.lt-cella { margin: 0 0 .5em; } .lt-cella:last-child { margin-bottom: 0; }
+.lt-et { display: block; font-size: .8em; font-weight: 700; letter-spacing: .02em; color: var(--accent); }
+.lt-val { display: block; }
+.lt-indice ol { list-style: none; margin: 0 0 8px; padding: 0; }
+.lt-voce { display: block; width: 100%; min-height: 44px; padding: 8px 12px; margin: 0 0 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; font-size: .95em; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.lt-sez { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin: 0 0 12px; scroll-margin-top: calc(70px + env(safe-area-inset-top)); }
+.lt-sez > summary { min-height: 48px; padding: 10px 14px; cursor: pointer; font-family: var(--serif); font-weight: 600; font-size: 1.1em; }
+.lt-corpo { padding: 0 14px 8px; }
+#avviso { border-radius: 18px; text-align: center; }
+
+.lt-sub { color: var(--muted); }
+.lt-chiama { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; min-height: 72px; margin: 0 0 .9em; padding: 12px 14px; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--accent-ink); font: inherit; cursor: pointer; text-align: center; }
+.lt-chiama-e { font-size: .95em; font-weight: 600; }
+.lt-chiama-n { font-size: 1.8em; font-weight: 700; letter-spacing: .04em; line-height: 1.2; }

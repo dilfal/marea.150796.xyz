@@ -1,8 +1,8 @@
 /* Marea – service worker: tiene l’app in memoria per usarla anche senza rete. Nessuna chiamata a servizi esterni. */
-var CACHE = 'marea-v5';
+var CACHE = 'marea-v6';
 var FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/version.js', 'js/util.js', 'js/immagini.js', 'js/crypto.js', 'js/store.js', 'js/biblioteca.js', 'js/modello.js', 'js/campi.js', 'js/wizard.js', 'js/pdf.js', 'js/app.js',
+  'js/version.js', 'js/util.js', 'js/immagini.js', 'js/crypto.js', 'js/store.js', 'js/biblioteca.js', 'js/modello.js', 'js/campi.js', 'js/wizard.js', 'js/pdf.js', 'js/lettura.js', 'js/app.js',
   'vendor/html2canvas.min.js', 'vendor/jspdf.umd.min.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];

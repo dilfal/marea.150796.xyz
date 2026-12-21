@@ -4,7 +4,7 @@
   var M = window.Marea, h = M.h, UI = M.UI, S = M.Store, Mo = M.Modello, B = M.Bib, W = M.Wizard;
   var T = function (s) { return (s || '').trim(); };
   var main = document.getElementById('app');
-  var PAGINA_NEUTRA = 'https://www.ilmeteo.it/';
+  var PAGINA_NEUTRA = 'https://www.internazionale.it/';
   var vista = { nome: 'avvio', id: null, passo: 0 };
   var SCHERMI_INIZIO = ['avvio', 'migra', 'errore'];
 
@@ -27,7 +27,8 @@
     var f = vista.id ? S.foglio(vista.id) : null;
     if (SCHERMI_INIZIO.indexOf(vista.nome) < 0 && !S.sbloccato()) { vista = { nome: 'avvio' }; }
     if (vista.id && !f && ['foglio', 'compila', 'serata', 'revisione'].indexOf(vista.nome) >= 0) vista = { nome: 'archivio' };
-    ({ avvio: vAvvio, migra: vMigra, errore: vErrore, archivio: vArchivio, foglio: vFoglio, compila: vCompila, serata: vSerata, revisione: vRevisione, impostazioni: vImpostazioni })[vista.nome](f);
+    if (vista.nome === 'lettura' && !(vista.id && S.sbloccato() && S.lettura(vista.id))) vista = { nome: 'archivio' };
+    ({ avvio: vAvvio, migra: vMigra, errore: vErrore, archivio: vArchivio, foglio: vFoglio, compila: vCompila, serata: vSerata, revisione: vRevisione, lettura: vLettura, impostazioni: vImpostazioni })[vista.nome](f);
     window.scrollTo(0, 0);
     var t = main.querySelector('h1'); if (t) { t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: true }); }
   }
@@ -99,6 +100,13 @@
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { duplica(f); } }, 'Duplica'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { elimina(f); } }, 'Elimina'))));
     });
+    var lett = S.letture();
+    var daRileggere = lett.length ? h('section', { 'aria-labelledby': 'hRil' }, h('h2', { id: 'hRil' }, 'Da rileggere'), lett.map(function (l) {
+      return h('article', { class: 'carta-lettura' }, h('h3', null, l.titolo), l.sottotitolo ? h('p', { class: 'piccolo' }, l.sottotitolo) : null,
+        h('div', { class: 'riga-pulsanti' },
+          h('button', { type: 'button', class: 'btn btn-leggi', onclick: function () { scena('lettura', l.id); } }, 'Leggi'),
+          h('button', { type: 'button', class: 'btn btn-ghost btn-elimina-lettura', onclick: function () { eliminaLettura(l); } }, 'Elimina')));
+    })) : null;
     var nascosto = h('input', { type: 'file', accept: '.json,application/json', id: 'fileImporta', hidden: true, 'aria-label': 'File di backup da importare' });
     nascosto.addEventListener('change', function () { var fl = nascosto.files[0]; nascosto.value = ''; if (fl) importaFile(fl); });
     main.appendChild(h('div', null,
@@ -107,6 +115,7 @@
         h('div', { class: 'riga-pulsanti' },
           h('button', { type: 'button', class: 'btn', id: 'btnNuovo', onclick: nuovo }, 'Nuovo foglio'),
           h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnEsempio', onclick: carica }, 'Carica l’esempio'))),
+      daRileggere,
       h('h2', null, 'Archivio'), elenco,
       h('div', { class: 'riga-pulsanti' },
         h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnImporta', onclick: function () { nascosto.click(); } }, 'Importa un backup'),
@@ -115,6 +124,20 @@
       nascosto));
     function nuovo() { var f = S.aggiungi(Mo.vuoto('Nuovo foglio')); S.salva(); scena('foglio', f.id); }
     function carica() { var f = S.aggiungi(Mo.esempio()); scena('foglio', f.id); }
+  }
+  function eliminaLettura(l) {
+    UI.conferma('Eliminare questa lettura?', '«' + l.titolo + '» sparisce da questo telefono. Se hai un backup, puoi reimportarlo.', 'Elimina', true).then(function (ok) {
+      if (ok) { S.eliminaLettura(l.id); M.avviso('Lettura eliminata.'); scena('archivio'); }
+    });
+  }
+  /* ----- lettura (sola lettura) ----- */
+  function vLettura() {
+    var l = S.lettura(vista.id);
+    main.appendChild(M.Lettura.schermata(l, {
+      indietro: function () { scena('archivio'); },
+      livello: S.opzioni().letturaCorpo,
+      salvaLivello: function (n) { S.opzioni().letturaCorpo = n; S.salva(); }
+    }));
   }
   function duplica(f) {
     var c = M.copia(f); c.id = M.uid(); c.titolo = (T(f.titolo) || 'Foglio') + ' (copia)'; c.stato = 'preparare'; c.creato = M.iso(); c.modificato = M.iso();
@@ -261,7 +284,7 @@
     });
   }
   function esportaBackup() {
-    if (!S.fogli().length) { M.avviso('Non c’è ancora nessun foglio da salvare.'); return; }
+    if (!S.fogli().length && !S.letture().length) { M.avviso('Non c’è ancora nessun foglio da salvare.'); return; }
     chiediPassword('Esporta un backup', 'Scegli una password di 4-10 cifre per il file: serve per riaprirlo quando lo importi, e non si può recuperare.', true).then(function (pw) {
       if (!pw) return;
       return S.esporta(pw).then(function (o) {
@@ -282,12 +305,33 @@
   }
   function importaFile(file) {
     file.text().then(function (testo) {
-      return chiediPassword('Importa un backup', 'Scrivi la password scelta quando hai creato il file. I fogli verranno aggiunti all’archivio.', false).then(function (pw) {
+      return chiediPassword('Importa un backup', 'Scrivi la password scelta quando hai creato il file. I fogli nuovi vengono aggiunti; se un foglio c’è già e non è cambiato, resta com’è.', false).then(function (pw) {
         if (!pw) return;
-        return S.leggiBackup(testo, pw).then(function (fogli) {
-          var n = S.importa(fogli.map(Mo.normalizza)); M.avviso(n + (n === 1 ? ' foglio aggiunto.' : ' fogli aggiunti.')); scena('archivio');
-        }, function (e) { M.avviso(e && e.message === 'password' ? 'Password errata, oppure il file è rovinato.' : 'Questo non sembra un backup di Marea.'); });
+        return S.leggiBackup(testo, pw).then(function (d) { return applicaImport(d); }, function (e) { M.avviso(e && e.message === 'password' ? 'Password errata, oppure il file è rovinato.' : 'Questo non sembra un backup di Marea.'); });
       });
+    });
+  }
+  /* import senza doppioni: letture in silenzio; fogli già presenti ma diversi si chiedono uno alla volta */
+  function applicaImport(d) {
+    var vl = S.importaLetture(d.letture);
+    var voci = S.confrontaFogli(d.fogli, Mo.normalizza);
+    var r = { aggiunti: 0, aggiornati: 0, presenti: 0 };
+    function passo(i) {
+      if (i >= voci.length) return Promise.resolve();
+      var v = voci[i];
+      if (v.tipo === 'nuovo') { S.applicaFoglio(v, 'aggiungi'); r.aggiunti++; return passo(i + 1); }
+      if (v.tipo === 'uguale') { r.presenti++; return passo(i + 1); }
+      return UI.dialogo('Foglio già presente', h('p', null, 'Il foglio “' + (T(v.f.titolo) || 'Senza titolo') + '” c’è già ed è diverso da quello del backup. Aggiornalo (le modifiche fatte sul telefono si perdono) oppure tieni tutti e due?'),
+        [{ testo: 'Aggiorna', valore: 'aggiorna' }, { testo: 'Tieni tutti e due', valore: 'aggiungi', classe: 'btn-ghost' }]).then(function (scelta) {
+        S.applicaFoglio(v, scelta === 'aggiorna' ? 'aggiorna' : 'aggiungi');
+        if (scelta === 'aggiorna') r.aggiornati++; else r.aggiunti++;
+        return passo(i + 1);
+      });
+    }
+    return passo(0).then(function () {
+      S.fineImporto();
+      M.avviso('Fogli: aggiunti ' + r.aggiunti + ', aggiornati ' + r.aggiornati + ', già presenti ' + r.presenti + '. Letture: aggiunte ' + vl.aggiunte + ', aggiornate ' + vl.aggiornate + (vl.presenti ? ', già presenti ' + vl.presenti : '') + '.', 8000);
+      scena('archivio');
     });
   }
 
@@ -322,7 +366,7 @@
     /* si salva (al massimo ~300 ms di attesa), ma la schermata si svuota subito */
     var salvato = S.sbloccato() ? S.salvaSubito() : Promise.resolve();
     S.scarica(); ripulisci(); M.vuota(main); copri(true);
-    document.title = 'Meteo';
+    document.title = 'Internazionale';
     var fatto = false;
     function vai() { if (fatto) return; fatto = true; location.replace(PAGINA_NEUTRA); }
     setTimeout(vai, 300);

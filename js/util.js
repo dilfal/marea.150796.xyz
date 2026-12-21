@@ -45,11 +45,11 @@ window.Marea = window.Marea || {};
   function copia(o) { return JSON.parse(JSON.stringify(o)); }
   /* promemoria breve in basso, per le conferme discrete */
   var tm = null;
-  function avviso(testo) {
+  function avviso(testo, ms) {
     var el = document.getElementById('avviso');
     if (!el) return;
     el.textContent = testo; el.hidden = false;
-    clearTimeout(tm); tm = setTimeout(function () { el.hidden = true; }, 3200);
+    clearTimeout(tm); tm = setTimeout(function () { el.hidden = true; }, ms || 3200);
   }
   /* un pensiero tra virgolette, una volta sola (se il testo ne ha già, non se ne aggiungono) */
   function senzaVirg(t) { return String(t || '').trim().replace(/^[“”«»"‘’'\s]+/, '').replace(/[“”«»"‘’'\s]+$/, ''); }

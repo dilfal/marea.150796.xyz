@@ -12,7 +12,8 @@ Marea.Store = (function () {
 
   function leggi(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function scrivi(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
-  function vuoto() { return { v: 1, fogli: [], opzioni: {} }; }
+  function vuoto() { return { v: 1, fogli: [], letture: [], opzioni: {} }; }
+  function completa(s) { if (!Array.isArray(s.letture)) s.letture = []; if (!s.opzioni || typeof s.opzioni !== 'object') s.opzioni = {}; return s; }
   function errore(codice) { return new Error(codice); }
 
   /* ---- la chiave del dispositivo in IndexedDB ---- */
@@ -78,6 +79,7 @@ Marea.Store = (function () {
         return leggiBlob(k).then(function (t) {
           var s = JSON.parse(t);
           if (!s || !Array.isArray(s.fogli)) throw errore('formato');
+          completa(s);
           chiave = k; stato = s; dimenticaVecchio();
           return 'pronto';
         }, function (e) { throw e && e.message === 'formato' ? e : errore('chiave'); });
@@ -96,6 +98,7 @@ Marea.Store = (function () {
     return C.chiave(pin, C.unb64(m.salt), m.iter).then(function (k) { return C.decifra(k, d.iv, d.ct); }).then(null, function () { throw errore('pin'); }).then(function (testo) {
       var s = JSON.parse(testo);
       if (!s || !Array.isArray(s.fogli)) throw errore('formato');
+      completa(s);
       var json = JSON.stringify(s);
       return scriviBlob(chiaveNuova, json).then(function () { return leggiBlob(chiaveNuova); }).then(function (r) {
         if (r !== json) { localStorage.removeItem(K_DATI2); throw errore('scrittura'); }
@@ -146,9 +149,9 @@ Marea.Store = (function () {
 
   /* ---- backup cifrato con una password a scelta ----
      { formato: 'marea-backup', v: 1, kdf: {nome:'PBKDF2', hash:'SHA-256', iter, salt}, cifrario: {nome:'AES-GCM', iv}, dati: base64 }
-     I dati, decifrati, sono il JSON { fogli: [...], esportato: 'AAAA-MM-GG' }. */
+     I dati, decifrati, sono il JSON { fogli: [...], letture: [...], esportato: 'AAAA-MM-GG' } (i backup vecchi senza «letture» restano validi). */
   function esporta(password) {
-    var salt = C.casuali(16), json = JSON.stringify({ fogli: stato.fogli, esportato: Marea.iso() });
+    var salt = C.casuali(16), json = JSON.stringify({ fogli: stato.fogli, letture: stato.letture, esportato: Marea.iso() });
     return C.chiave(password, salt, C.ITER).then(function (k) { return C.cifra(k, json); }).then(function (b) {
       return { formato: 'marea-backup', v: 1, kdf: { nome: 'PBKDF2', hash: 'SHA-256', iter: C.ITER, salt: C.b64(salt) },
         cifrario: { nome: 'AES-GCM', iv: b.iv }, dati: b.ct };
@@ -163,23 +166,101 @@ Marea.Store = (function () {
     }).then(function (t) {
       var d = JSON.parse(t);
       if (!d || !Array.isArray(d.fogli)) throw new Error('file');
-      return d.fogli;
+      return { fogli: d.fogli, letture: Array.isArray(d.letture) ? d.letture : [] };
     }, function () { throw new Error('password'); });
   }
-  /* l'import aggiunge: un foglio con un id già presente prende un id nuovo */
-  function importa(lista) {
-    var n = 0;
-    lista.forEach(function (f) {
-      if (!f || typeof f !== 'object') return;
-      var g = Marea.copia(f);
-      if (!g.id || foglio(g.id)) g.id = Marea.uid();
-      stato.fogli.push(g); n++;
+  /* ---- letture (testi da rileggere, sola lettura) ---- */
+  var MAXB = 500, MAXS = 200, MAXR = 300, MAXT = 20000;
+  function testo(v) { return typeof v === 'string' ? v.slice(0, MAXT) : ''; }
+  function dataOk(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+  function isoOk(v) { return typeof v === 'string' && v.length < 40 && !isNaN(Date.parse(v)) ? v : ''; }
+  /* ripulisce una lista di blocchi: tipi sconosciuti o malformati ignorati */
+  function blocchi(lista) {
+    var out = [];
+    if (!Array.isArray(lista)) return out;
+    lista.slice(0, MAXB).forEach(function (b) {
+      if (!b || typeof b !== 'object') return;
+      if (b.t === 'p' || b.t === 'sottotitolo' || b.t === 'evidenza') { if (typeof b.testo === 'string' && b.testo) out.push({ t: b.t, testo: testo(b.testo) }); }
+      else if (b.t === 'elenco') {
+        var v = Array.isArray(b.voci) ? b.voci.filter(function (x) { return typeof x === 'string'; }).slice(0, MAXR).map(testo) : [];
+        if (v.length) out.push({ t: 'elenco', voci: v });
+      } else if (b.t === 'chiama') {
+        var num = typeof b.numero === 'string' ? b.numero.replace(/(?!^)\+/g, '').replace(/[^\d+]/g, '').slice(0, 20) : '';
+        if (/\d{2,}/.test(num) && typeof b.etichetta === 'string' && b.etichetta.trim()) out.push({ t: 'chiama', etichetta: testo(b.etichetta).slice(0, 200), numero: num });
+      } else if (b.t === 'tabella') {
+        var righe = Array.isArray(b.righe) ? b.righe.filter(Array.isArray).slice(0, MAXR).map(function (r) { return r.slice(0, 20).map(function (c) { return typeof c === 'string' ? testo(c) : ''; }); }) : [];
+        if (!righe.length) return;
+        var o = { t: 'tabella', righe: righe };
+        if (Array.isArray(b.intestazione)) o.intestazione = b.intestazione.slice(0, 20).map(function (c) { return typeof c === 'string' ? testo(c) : ''; });
+        out.push(o);
+      }
+    });
+    return out;
+  }
+  /* validazione difensiva: ritorna una lettura pulita o null */
+  function validaLettura(l) {
+    if (!l || typeof l !== 'object' || typeof l.titolo !== 'string' || !l.titolo.trim()) return null;
+    var r = { id: typeof l.id === 'string' && l.id && l.id.length < 100 ? l.id : 'lettura-' + Marea.uid(), titolo: testo(l.titolo), sottotitolo: testo(l.sottotitolo), data: dataOk(l.data), aggiornata: isoOk(l.aggiornata), sezioni: [] };
+    if (l.scheda && typeof l.scheda === 'object') {
+      var sb = blocchi(l.scheda.blocchi);
+      if (sb.length) r.scheda = { titolo: testo(l.scheda.titolo), blocchi: sb };
+    }
+    var visti = {};
+    (Array.isArray(l.sezioni) ? l.sezioni.slice(0, MAXS) : []).forEach(function (s, i) {
+      if (!s || typeof s !== 'object') return;
+      var id = typeof s.id === 'string' && s.id && !visti[s.id] ? s.id : 's' + (i + 1) + '-' + Marea.uid().slice(0, 4);
+      visti[id] = 1;
+      r.sezioni.push({ id: id, titolo: testo(s.titolo) || 'Sezione ' + (i + 1), blocchi: blocchi(s.blocchi) });
+    });
+    return r;
+  }
+  function lettureTutte() { return stato ? stato.letture : []; }
+  function lettura(id) { return lettureTutte().filter(function (l) { return l.id === id; })[0] || null; }
+  function eliminaLettura(id) { stato.letture = stato.letture.filter(function (l) { return l.id !== id; }); salva(); }
+  function stabile(o) {
+    if (Array.isArray(o)) return '[' + o.map(stabile).join(',') + ']';
+    if (o && typeof o === 'object') return '{' + Object.keys(o).sort().map(function (k) { return JSON.stringify(k) + ':' + stabile(o[k]); }).join(',') + '}';
+    return JSON.stringify(o);
+  }
+  function tempo(s) { var n = s ? Date.parse(s) : 0; return isNaN(n) ? 0 : n; }
+  /* import delle letture, senza domande: sostituisce solo se la nuova è più recente (o uguale ma diversa) */
+  function importaLetture(lista) {
+    var r = { aggiunte: 0, aggiornate: 0, presenti: 0 };
+    (lista || []).forEach(function (x) {
+      var n = validaLettura(x); if (!n) return;
+      var e = lettura(n.id);
+      if (!e) { stato.letture.push(n); r.aggiunte++; return; }
+      var a = tempo(n.aggiornata), b = tempo(e.aggiornata);
+      if (a > b || (a === b && stabile(n) !== stabile(e))) { stato.letture[stato.letture.indexOf(e)] = n; r.aggiornate++; } else r.presenti++;
     });
     salva();
-    return n;
+    return r;
   }
+  /* import dei fogli: per ognuno dice se è nuovo, identico o diverso da quello già presente (stesso id; senza id, stesso titolo e data) */
+  function cercaFoglio(f) {
+    if (f.id) return foglio(f.id);
+    return fogli().filter(function (e) { return (e.titolo || '') === (f.titolo || '') && (e.data || '') === (f.data || ''); })[0] || null;
+  }
+  function confrontaFogli(lista, normalizza) {
+    return (lista || []).filter(function (f) { return f && typeof f === 'object'; }).map(function (f) {
+      var g = normalizza(Marea.copia(f)), e = cercaFoglio(g);
+      if (!e) return { f: g, tipo: 'nuovo', esistente: null };
+      var same = stabile(normalizza(Marea.copia(e))) === stabile(normalizza(Marea.copia(g)));
+      return { f: g, tipo: same ? 'uguale' : 'diverso', esistente: e };
+    });
+  }
+  /* modo: 'aggiungi' (id nuovo se già usato), 'aggiorna' (sostituisce l'esistente, tenendone l'id) */
+  function applicaFoglio(voce, modo) {
+    var g = voce.f;
+    if (modo === 'aggiorna' && voce.esistente) { g.id = voce.esistente.id; stato.fogli[stato.fogli.indexOf(voce.esistente)] = g; return; }
+    if (!g.id || foglio(g.id)) g.id = Marea.uid();
+    stato.fogli.push(g);
+  }
+  function fineImporto() { salva(); }
 
   return { avvia: avvia, migra: migra, sbloccato: sbloccato, scarica: scarica,
     cancellaTutto: cancellaTutto, salva: salva, salvaSubito: salvaSubito,
-    fogli: fogli, foglio: foglio, aggiungi: aggiungi, elimina: elimina, opzioni: opzioni, esporta: esporta, leggiBackup: leggiBackup, importa: importa };
+    fogli: fogli, foglio: foglio, aggiungi: aggiungi, elimina: elimina, opzioni: opzioni, esporta: esporta, leggiBackup: leggiBackup,
+    letture: lettureTutte, lettura: lettura, eliminaLettura: eliminaLettura, validaLettura: validaLettura, importaLetture: importaLetture,
+    confrontaFogli: confrontaFogli, applicaFoglio: applicaFoglio, fineImporto: fineImporto };
 })();

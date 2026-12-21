@@ -71,9 +71,12 @@ Marea.UI = (function () {
       var prima = document.activeElement;
       var box = h('div', { class: 'dialogo', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlgt' }, h('h2', { id: 'dlgt', tabindex: '-1' }, titolo), corpo,
         h('div', { class: 'riga-pulsanti' }, pulsanti.map(function (p) {
-          return h('button', { type: 'button', class: 'btn ' + (p.classe || ''), onclick: function () { fine(p.valore); } }, p.testo);
+          return h('button', { type: 'button', class: 'btn ' + (p.classe || ''), onclick: function () { if (p.azione) p.azione(); fine(p.valore); } }, p.testo);
         })));
       sfondo.appendChild(box);
+      /* Esc o tocco fuori dalla finestra: si chiude senza scegliere (risultato null) */
+      sfondo.addEventListener('click', function (e) { if (e.target === sfondo) fine(null); });
+      sfondo.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); fine(null); } });
       document.body.appendChild(sfondo);
       var primo = box.querySelector('input,textarea,button'); (primo || box.querySelector('h2')).focus();
     });
