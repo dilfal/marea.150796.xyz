@@ -26,9 +26,9 @@
     document.body.style.backgroundImage = sfondoBlocco ? 'linear-gradient(rgba(12,11,20,.55), rgba(12,11,20,.82)), url(' + M.Immagini.blocco + ')' : '';
     var f = vista.id ? S.foglio(vista.id) : null;
     if (SCHERMI_INIZIO.indexOf(vista.nome) < 0 && !S.sbloccato()) { vista = { nome: 'avvio' }; }
-    if (vista.id && !f && ['foglio', 'compila', 'serata', 'revisione'].indexOf(vista.nome) >= 0) vista = { nome: 'archivio' };
+    if (vista.id && !f && ['foglio', 'compila', 'serata', 'revisione', 'leggi'].indexOf(vista.nome) >= 0) vista = { nome: 'archivio' };
     if (vista.nome === 'lettura' && !(vista.id && S.sbloccato() && S.lettura(vista.id))) vista = { nome: 'archivio' };
-    ({ avvio: vAvvio, migra: vMigra, errore: vErrore, archivio: vArchivio, foglio: vFoglio, compila: vCompila, serata: vSerata, revisione: vRevisione, lettura: vLettura, impostazioni: vImpostazioni })[vista.nome](f);
+    ({ avvio: vAvvio, migra: vMigra, errore: vErrore, archivio: vArchivio, foglio: vFoglio, compila: vCompila, serata: vSerata, revisione: vRevisione, lettura: vLettura, leggi: vLeggi, impostazioni: vImpostazioni })[vista.nome](f);
     window.scrollTo(0, 0);
     var t = main.querySelector('h1'); if (t) { t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: true }); }
   }
@@ -89,13 +89,17 @@
     var elenco = h('div', { class: 'elenco' });
     if (!lista.length) elenco.appendChild(UI.nota('Non c’è ancora nessun foglio. Comincia con «Nuovo foglio», oppure guarda l’esempio.', 'dolce'));
     lista.forEach(function (f) {
-      var fatti = W.STEPS.filter(function (s) { return s.fatto(f); }).length;
+      var n = Mo.normalizza(M.copia(f));   /* per mostrare: un foglio rovinato non deve fermare l'archivio */
+      var fatti = W.STEPS.filter(function (s) { return s.fatto(n); }).length;
+      var leggibile = M.Leggi.disponibile(f);
       elenco.appendChild(h('article', { class: 'carta' },
         M.img(M.copertina(f.id), 'thumb'),
-        h('div', { class: 'carta-t' }, h('h3', null, h('button', { type: 'button', class: 'link', onclick: function () { scena('foglio', f.id); } }, T(f.titolo) || 'Senza titolo')), badge(f.stato)),
-        h('p', { class: 'piccolo' }, f.data ? 'Evento: ' + M.dataIt(f.data) + ' · ' : '', fatti + ' passi su ' + W.STEPS.length + ' compilati'),
+        h('div', { class: 'carta-t' }, h('h3', null, h('button', { type: 'button', class: 'link', onclick: function () { scena(leggibile ? 'leggi' : 'foglio', f.id); } }, T(n.titolo) || 'Senza titolo')), badge(n.stato)),
+        h('p', { class: 'piccolo' }, n.data ? 'Evento: ' + M.dataIt(n.data) + ' · ' : '', fatti + ' passi su ' + W.STEPS.length + ' compilati'),
         h('div', { class: 'riga-pulsanti' },
-          h('button', { type: 'button', class: 'btn', onclick: function () { scena('foglio', f.id); } }, 'Apri'),
+          h('button', { type: 'button', class: 'btn' + (leggibile ? ' btn-ghost' : ''), onclick: function () { scena('foglio', f.id); } }, 'Apri'),
+          leggibile ? h('button', { type: 'button', class: 'btn btn-leggi-foglio', onclick: function () { scena('leggi', f.id); } }, 'Leggi') : null,
+          M.Leggi.haPreferiti(f) ? h('button', { type: 'button', class: 'btn btn-ghost btn-preferiti-foglio', onclick: function () { scena('leggi', f.id, 'preferiti'); } }, 'Preferiti') : null,
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { scena('serata', f.id); } }, 'Serata in una pagina'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { duplica(f); } }, 'Duplica'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { elimina(f); } }, 'Elimina'))));
@@ -139,6 +143,18 @@
       salvaLivello: function (n) { S.opzioni().letturaCorpo = n; S.salva(); }
     }));
   }
+  /* ----- lettura di un foglio ----- */
+  function vLeggi(f) {
+    var da = vista.da === 'foglio' ? 'foglio' : 'archivio';
+    main.appendChild(M.Leggi.schermata(f, {
+      indietro: function () { scena(da, f.id); },
+      modifica: function () { scena('foglio', f.id); },
+      soloPreferiti: vista.passo === 'preferiti',   /* per «leggi» il passo dice da quale vista partire */
+      livello: S.opzioni().letturaCorpo,
+      salvaLivello: function (n) { S.opzioni().letturaCorpo = n; S.salva(); },
+      salva: S.salva
+    }));
+  }
   function duplica(f) {
     var c = M.copia(f); c.id = M.uid(); c.titolo = (T(f.titolo) || 'Foglio') + ' (copia)'; c.stato = 'preparare'; c.creato = M.iso(); c.modificato = M.iso();
     S.aggiungi(c); M.avviso('Foglio duplicato.'); disegna();
@@ -174,6 +190,7 @@
         h('div', { class: 'campo' }, h('label', { class: 'et', for: 'selStato' }, 'Stato'), selStato)]),
       h('div', { class: 'riga-pulsanti' },
         h('button', { type: 'button', class: 'btn', id: 'btnContinua', onclick: function () { scena('compila', f.id, primo); } }, fatti.some(Boolean) ? 'Continua la compilazione' : 'Comincia'),
+        M.Leggi.disponibile(f) ? h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnLeggi', onclick: function () { scena('leggi', f.id); } }, 'Leggi') : null,
         h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnSerata', onclick: function () { scena('serata', f.id); } }, 'La serata in una pagina'),
         h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnRev', onclick: function () { scena('revisione', f.id); } }, 'Revisione del giorno dopo'),
         h('button', { type: 'button', class: 'btn btn-ghost', id: 'btnPdf', onclick: function () { dialogoPdf(f); } }, 'Crea il PDF')),

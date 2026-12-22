@@ -241,18 +241,32 @@ Marea.Store = (function () {
     if (f.id) return foglio(f.id);
     return fogli().filter(function (e) { return (e.titolo || '') === (f.titolo || '') && (e.data || '') === (f.data || ''); })[0] || null;
   }
+  function unisciPreferiti(a, b) {
+    var out = [];
+    (a || []).concat(b || []).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    return out;
+  }
+  function senzaPreferiti(f) { delete f.preferiti; return f; }   /* le stelle non fanno «diverso» un foglio */
   function confrontaFogli(lista, normalizza) {
     return (lista || []).filter(function (f) { return f && typeof f === 'object'; }).map(function (f) {
       var g = normalizza(Marea.copia(f)), e = cercaFoglio(g);
       if (!e) return { f: g, tipo: 'nuovo', esistente: null };
-      var same = stabile(normalizza(Marea.copia(e))) === stabile(normalizza(Marea.copia(g)));
+      var same = stabile(senzaPreferiti(normalizza(Marea.copia(e)))) === stabile(senzaPreferiti(normalizza(Marea.copia(g))));
+      if (same) {   /* le stelle presenti solo nel backup si aggiungono, senza toccare «modificato» */
+        var stelle = unisciPreferiti(e.preferiti, g.preferiti);
+        if (stelle.length > (e.preferiti || []).length) { e.preferiti = stelle; salva(); }
+      }
       return { f: g, tipo: same ? 'uguale' : 'diverso', esistente: e };
     });
   }
   /* modo: 'aggiungi' (id nuovo se già usato), 'aggiorna' (sostituisce l'esistente, tenendone l'id) */
   function applicaFoglio(voce, modo) {
     var g = voce.f;
-    if (modo === 'aggiorna' && voce.esistente) { g.id = voce.esistente.id; stato.fogli[stato.fogli.indexOf(voce.esistente)] = g; return; }
+    if (modo === 'aggiorna' && voce.esistente) {
+      var e = voce.esistente;
+      g.preferiti = unisciPreferiti(e.preferiti, g.preferiti);
+      g.id = e.id; stato.fogli[stato.fogli.indexOf(e)] = g; return;
+    }
     if (!g.id || foglio(g.id)) g.id = Marea.uid();
     stato.fogli.push(g);
   }

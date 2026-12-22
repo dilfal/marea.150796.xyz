@@ -23,28 +23,76 @@ Marea.Modello = (function () {
       strategie: [],
       serata: null,
       revisione: { successo: '', funzionato: '', nonFunzionato: '', cambio: '', data: '' },
-      saltati: []
+      saltati: [],
+      preferiti: []
     };
+  }
+  /* pulizia dei fogli fatti a mano o rovinati: null vale «vuoto», gli elementi che non sono oggetti si scartano, i testi restano */
+  function oggetto(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function stringa(v) { return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : ''; }
+  function lista(v) { return Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []; }
+  function testi(v) { return lista(v).map(stringa); }
+  function scelte(v) { return lista(v).filter(function (x) { return typeof x === 'string' && x; }); }
+  function campi(o, nomi) { nomi.split(' ').forEach(function (k) { o[k] = stringa(o[k]); }); return o; }
+  function oggetti(v, pulisci) { return lista(v).filter(oggetto).map(function (o) { pulisci(o); return o; }); }
+  function voci(v) { return oggetti(v, function (x) { campi(x, 'testo emo'); }); }
+
+  function pulisci(f, base) {
+    var k, o = f.obiettivi;
+    for (k in base) if (typeof base[k] === 'string') f[k] = stringa(f[k]) || (k === 'titolo' || k === 'id' || k === 'stato' ? base[k] : '');
+    ['attivita', 'emozioni', 'corpo', 'conseguenze', 'obiettivi', 'revisione'].forEach(function (c) {
+      for (k in base[c]) if (typeof base[c][k] === 'string') f[c][k] = stringa(f[c][k]);
+    });
+    f.emozioni.scelte = scelte(f.emozioni.scelte); f.corpo.scelti = scelte(f.corpo.scelti); f.conseguenze.scelte = scelte(f.conseguenze.scelte);
+    ['dettagli', 'stati'].forEach(function (c) { if (!oggetto(f.conseguenze[c])) f.conseguenze[c] = {}; });
+    for (k in f.conseguenze.dettagli) f.conseguenze.dettagli[k] = stringa(f.conseguenze.dettagli[k]);
+    f.saltati = scelte(f.saltati); f.confronto = testi(f.confronto); f.insieme = testi(f.insieme);
+    f.pensieri = oggetti(f.pensieri, function (p) { campi(p, 'testo emozioni fatti'); p.trappole = scelte(p.trappole); });
+    f.volteA = oggetti(f.volteA, function (r) { campi(r, 'quando cosa visto pensato'); });
+    f.volteB = oggetti(f.volteB, function (r) { campi(r, 'quando cosa'); });
+    f.strategie = oggetti(f.strategie, function (s) {
+      campi(s, 'sid fase nome rif quando perche azione');
+      s.passi = testi(typeof s.passi === 'string' ? s.passi.split('\n') : s.passi);
+    });
+    f.procontro = oggetti(f.procontro, function (pc) {
+      campi(pc, 'titolo titoloB vedo scelgo');
+      ['a', 'b'].forEach(function (l) { if (!oggetto(pc[l])) pc[l] = {}; pc[l].pro = voci(pc[l].pro); pc[l].contro = voci(pc[l].contro); });
+    });
+    o.principali = oggetti(o.principali, function (p) { campi(p, 'testo scadenza'); p.passi = testi(p.passi); while (p.passi.length < 3) p.passi.push(''); });
+    while (o.principali.length < 3) o.principali.push({ testo: '', scadenza: '', passi: ['', '', ''] });
+    for (k in f.giustificate) if (oggetto(f.giustificate[k])) campi(f.giustificate[k], 'esito perche'); else delete f.giustificate[k];
+    if (!oggetto(f.serata)) f.serata = null;
+    else {
+      campi(f.serata, 'segnali frase messaggio orario emergenza');
+      var fasce = lista(f.serata.fasce);
+      f.serata.fasce = B.FASCE.map(function (fa, i) {
+        var x = fasce.filter(function (y) { return oggetto(y) && y.id === fa.id; })[0] || (oggetto(fasce[i]) ? fasce[i] : {});
+        x.id = fa.id; x.fai = testi(x.fai); x.non = testi(x.non);
+        return x;
+      });
+    }
   }
   /* i dati importati o vecchi si completano con i valori di base (mai un errore per un campo mancante) */
   function normalizza(f) {
     var base = vuoto(f && f.titolo), k;
     for (k in base) if (!(k in f) || f[k] === null || f[k] === undefined) f[k] = base[k];
     ['attivita', 'emozioni', 'corpo', 'conseguenze', 'obiettivi', 'revisione'].forEach(function (c) {
-      if (typeof f[c] !== 'object') f[c] = base[c];
+      if (!oggetto(f[c])) f[c] = base[c];
       for (k in base[c]) if (!(k in f[c])) f[c][k] = base[c][k];
     });
-    ['pensieri', 'volteA', 'volteB', 'procontro', 'strategie', 'saltati', 'confronto', 'insieme'].forEach(function (c) {
+    ['pensieri', 'volteA', 'volteB', 'procontro', 'strategie', 'saltati', 'confronto', 'insieme', 'preferiti'].forEach(function (c) {
       if (!Array.isArray(f[c])) f[c] = base[c];
     });
+    if (!oggetto(f.giustificate)) f.giustificate = {};
+    pulisci(f, base);
+    f.preferiti = f.preferiti.filter(function (k) { return typeof k === 'string' && k.length > 0 && k.length < 200; });
     while (f.confronto.length < B.CONFRONTO.length) f.confronto.push('');
     while (f.insieme.length < 3) f.insieme.push('');
-    if (typeof f.giustificate !== 'object') f.giustificate = {};
     var oc = f.obiettivi.controllo;      /* i fogli vecchi avevano un solo testo: va nel campo Medio */
     if (typeof oc === 'string') oc = f.obiettivi.controllo = { breve: [], medio: oc, lungo: '' };
     if (!oc || typeof oc !== 'object') oc = f.obiettivi.controllo = { breve: [], medio: '', lungo: '' };
     if (!Array.isArray(oc.breve)) oc.breve = [];
-    oc.breve = oc.breve.map(function (x) { return typeof x === 'string' ? { testo: x, fatto: false } : { testo: String((x && x.testo) || ''), fatto: !!(x && x.fatto) }; });
+    oc.breve = oc.breve.filter(function (x) { return x !== null; }).map(function (x) { return typeof x === 'string' ? { testo: x, fatto: false } : { testo: String((x && x.testo) || ''), fatto: !!(x && x.fatto) }; });
     oc.medio = String(oc.medio || ''); oc.lungo = String(oc.lungo || '');
     return f;
   }
